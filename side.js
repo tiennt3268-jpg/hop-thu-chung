@@ -1,16 +1,26 @@
-let state, filter = '', mode = 'all', last = '';
+let state, menuOpen = false, filter = '', mode = 'all', last = '';
 $('qi').append(icon('search'));
 
 function render() {
-  if (!state || state.section === 'auth') { last = ''; $('list').replaceChildren(); return; }
-  const snap = JSON.stringify([state.section, state.name, state.avatar, state.links, state.rows, state.labels, state.active, filter, mode, $('q').value]);
+  if (!state || state.section === 'auth') { last = filter = ''; menuOpen = false; $('list').replaceChildren(); return; }
+  const snap = JSON.stringify([state.section, state.name, state.avatar, state.links, state.rows, state.labels, state.active, filter, menuOpen, mode, $('q').value]);
   if (snap === last) return; // không vẽ lại khi không có gì đổi, tránh mất focus và nháy
   last = snap;
   if (!state.links.some((l) => 'link:' + l.id === filter) && !state.labels.some((l) => 'label:' + l === filter)) filter = '';
-  $('pf').replaceChildren(el('option', { value: '' }, 'Bộ lọc'),
-    el('optgroup', { label: 'Tài khoản' }, state.links.map((l) => el('option', { value: 'link:' + l.id }, l.label))),
-    el('optgroup', { label: 'Nhãn' }, state.labels.map((l) => el('option', { value: 'label:' + l }, l))));
-  $('pf').value = filter;
+  const count = (test) => state.rows.filter((r) => r.unread && test(r)).length;
+  const options = [
+    ['', icon('chat'), 'Tất cả tài khoản', count(() => true)],
+    ...state.links.map((l) => ['link:' + l.id, icon(l.platform), l.label, count((r) => r.link === l.id)]),
+    ...state.labels.map((l, i) => ['label:' + l, el('i.sq.c' + i % 6), l, count((r) => r.labels.includes(l))]),
+  ];
+  const [, mark, name] = options.find(([v]) => v === filter);
+  $('pf').replaceChildren(mark.cloneNode(true), el('span', {}, name), icon('down'));
+  $('pf').setAttribute('aria-expanded', menuOpen);
+  $('menu').hidden = !menuOpen;
+  $('menu').replaceChildren(...options.flatMap(([v, pic, text, n]) => [
+    v === 'label:' + state.labels[0] && el('p', {}, 'Nhãn'),
+    el('button', { type: 'button', 'aria-current': String(v === filter), onclick: () => { filter = v; toggleMenu(false); $('pf').focus(); } }, pic, el('span', {}, text), n > 0 && el('b', {}, String(n))),
+  ]).filter(Boolean));
   const unread = state.rows.filter((r) => r.unread).length;
   const item = (id, label, n) => el('button', { type: 'button', title: label, 'aria-current': String(state.section === id), onclick: () => api.section(id) },
     icon(id), el('span', {}, label), n > 0 && el('b.badge', {}, n > 99 ? '99+' : String(n)));
@@ -32,6 +42,14 @@ function render() {
 }
 $('q').oninput = render;
 for (const m of ['all', 'unread', 'star']) $(m).onclick = () => { mode = m; render(); };
-$('pf').onchange = () => { filter = $('pf').value; render(); };
+function toggleMenu(open) {
+  if (menuOpen === open) return;
+  menuOpen = open;
+  render();
+}
+$('pf').onclick = () => toggleMenu(!menuOpen);
+document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#menu, #pf')) toggleMenu(false); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && menuOpen) { toggleMenu(false); $('pf').focus(); } });
+window.addEventListener('blur', () => toggleMenu(false)); // bấm sang vùng khác của app
 api.onState((s) => { state = s; render(); });
 api.refresh();

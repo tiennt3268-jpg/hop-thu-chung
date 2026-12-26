@@ -71,9 +71,20 @@ function authView() {
   state.touchID && btn('Mở bằng Touch ID', () => api.touch(), '.ghost'),
   byPin && btn('Dùng mật khẩu', () => api.usePassword(), '.link'));
   again.oninput = () => again.setCustomValidity('');
+  // Mỗi máy có một tài khoản, nên chỉ một trong hai thẻ có biểu mẫu; thẻ kia nói rõ vì sao và chỉ đường quay lại.
+  const info = el('div.auth', { hidden: true }, el('h1', {}, fresh ? 'Đăng nhập' : 'Đăng ký tài khoản'),
+    el('p', {}, fresh ? 'Máy này chưa có tài khoản Hộp Thư Chung nào. Tài khoản chỉ lưu trên từng máy, không lưu trên mạng, nên bạn cần đăng ký một lần trên mỗi máy.' : `Máy này đã có tài khoản ${state.name}. Mỗi máy dùng một tài khoản, bạn đăng nhập để tiếp tục nhé.`),
+    btn(fresh ? 'Đăng ký trên máy này' : `Đăng nhập với tên ${state.name}`, () => pickTab(!fresh), '.primary'));
+  const tabs = el('div.gatetabs', { role: 'tablist' }, ['Đăng nhập', 'Đăng ký'].map((t, i) => el('button', { type: 'button', role: 'tab', onclick: () => pickTab(!i) }, t)));
+  const pickTab = (login) => {
+    [...tabs.children].forEach((b, i) => b.setAttribute('aria-selected', String(!i === login)));
+    form.hidden = login === fresh;
+    info.hidden = !form.hidden;
+  };
+  pickTab(!fresh);
   setTimeout(() => (fresh ? name : pass).focus());
   return el('div.split', {}, el('div.brand', {}, el('img', { src: 'assets/logo-mark.svg', alt: 'Hộp Thư Chung' }), el('h1', {}, 'Mọi tin nhắn, một màn hình'),
-    el('p', {}, 'Messenger, Zalo, WhatsApp, Telegram, WeChat, Instagram, Threads, TikTok và Gmail.')), form);
+    el('p', {}, 'Messenger, Zalo, WhatsApp, Telegram, WeChat, Instagram, Threads, TikTok và Gmail.')), el('div.gate', {}, !byPin && tabs, form, info));
 }
 
 const unreadOf = (id) => state.rows.filter((r) => r.unread && (!id || r.link === id)).length;

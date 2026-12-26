@@ -650,6 +650,7 @@ else {
     templates = load('templates', ['Chào bạn, mình nhận được tin rồi nhé!', 'Mình đang bận, lát mình trả lời bạn sau nha.', 'Cảm ơn bạn nhiều!']);
     const settings = load('settings', {});
     links = settings.links || [];
+    for (const l of links) if (/^Đăng nhập/.test(l.user)) l.user = ''; // bản 1.1 đọc nhầm tiêu đề trang đăng nhập
     marks = load('marks', { labels: ['Công việc', 'Gia đình', 'Bạn bè', 'Trả lời sau'], rows: {} });
     schedule = load('schedule', []);
     for (const s of schedule) if (s.status === 'sending') Object.assign(s, { status: 'failed', error: 'App tắt giữa lúc gửi. Hãy kiểm tra hội thoại trước khi gửi lại.' });

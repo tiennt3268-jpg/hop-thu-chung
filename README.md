@@ -29,7 +29,7 @@ Chỉ bỏ qua các cảnh báo này với file tải từ đúng trang này.
 
 ## Sử dụng
 
-**Đăng ký.** Nhập tên, mật khẩu và mã PIN, có thể chọn thêm ảnh đại diện. Nếu không chọn, app lấy ảnh của tài khoản mạng xã hội kết nối đầu tiên. Mật khẩu cần ít nhất 8 ký tự, có chữ hoa, chữ thường, số và ký tự đặc biệt.
+**Đăng ký và đăng nhập.** Lần đầu trên mỗi máy, chọn **Đăng ký**; các lần sau chọn **Đăng nhập**. Tài khoản chỉ lưu trên máy đó, không dùng chung giữa các máy. Khi đăng ký, nhập tên, mật khẩu và mã PIN, có thể chọn thêm ảnh đại diện. Nếu không chọn, app lấy ảnh của tài khoản mạng xã hội kết nối đầu tiên. Mật khẩu cần ít nhất 8 ký tự, có chữ hoa, chữ thường, số và ký tự đặc biệt.
 
 **Kết nối mạng xã hội.** Ở màn hình **Kết nối**, bấm **Kết nối** trên nền tảng bạn muốn rồi đăng nhập như trên trình duyệt. App tự quay về khi đọc được danh sách chat. Bấm **Thêm** cạnh tên nền tảng để kết nối tài khoản thứ hai, thứ ba. Cột **Tài khoản** hiện tên người dùng đang đăng nhập, cột **Tên gọi** để bạn tự đặt, ví dụ "Zalo công việc".
 
