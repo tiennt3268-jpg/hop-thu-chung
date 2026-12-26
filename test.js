@@ -55,15 +55,15 @@ async function run() {
   assert.equal(account.due(kept, now, now, now + H), null);
 
   const conf = auto.clean({ ...auto.DEFAULTS, on: true, links: ['z'], text: 'Lát mình trả lời', rules: [{ words: 'giá, báo giá', text: '100k' }], when: 'hours', from: '18:00', to: '08:00' });
-  const night = +new Date(2026, 11, 26, 23, 0), msg = (preview, more) => ({ id: 'z:1', link: 'z', platform: 'zalo', preview, ...more });
+  const night = +new Date(2026, 11, 26, 23, 0), msg = (preview, more) => ({ id: 'z:1', name: 'Lan', link: 'z', platform: 'zalo', preview, ...more });
   const say = (row, sent = {}, c = conf, at = night, labels = []) => auto.reply(c, row, labels, sent, at)?.text;
   assert.equal(say(msg('Cho mình hỏi GIÁ với')), '100k');
   assert.equal(say(msg('giáo viên ơi')), 'Lát mình trả lời'); // không khớp một phần của từ
   assert.equal(say(msg('hi'), {}, conf, +new Date(2026, 11, 26, 12, 0)), undefined);
   assert.equal(say(msg('Tuấn: hi cả nhóm')), undefined);
   assert.equal(say(msg('hi', { link: 'khac' })), undefined);
-  assert.equal(say(msg('hi'), { 'z:1|Lát mình trả lời': night - 11 * H }), undefined);
-  assert.equal(say(msg('hi'), { 'z:1|Lát mình trả lời': night - 13 * H }), 'Lát mình trả lời');
+  assert.equal(say(msg('hi'), { 'z:Lan|Lát mình trả lời': night - 11 * H }), undefined);
+  assert.equal(say(msg('hi'), { 'z:Lan|Lát mình trả lời': night - 13 * H }), 'Lát mình trả lời');
   assert.equal(say(msg('hi'), Object.fromEntries([...Array(20).keys()].map((i) => ['x' + i, night]))), undefined);
   assert.equal(say(msg('hi'), {}, { ...conf, label: 'Khách' }), undefined);
   assert.equal(say(msg('hi'), {}, { ...conf, label: 'Khách' }, night, ['Khách']), 'Lát mình trả lời');
@@ -125,7 +125,7 @@ async function run() {
   const nav = (href, inner) => `<a href="/${href}/" style="position:fixed;left:8px;top:9px">${inner}</a><a href="/nguoi.khac/" style="position:fixed;left:600px;top:9px">${inner}</a>`;
   for (const [p, html, want] of [
     ['gmail', '<title>Về a@b.vn - Hộp thư đến (3) - lan@gmail.com - Gmail</title>', 'lan@gmail.com'],
-    ['zalo', '<title>(2) Zalo - Lan Nguyễn</title>', 'Lan Nguyễn'], ['zalo', '<title>Đăng nhập tài khoản Zalo</title>', ''],
+    ['zalo', '<title>(2) Zalo - Lan Nguyễn</title><div class="nav__tabs__zalo"></div>', 'Lan Nguyễn'], ['zalo', '<title>Zalo - Đăng nhập Zalo</title><div class="nav__tabs__zalo"></div>', ''], ['zalo', '<title>Zalo - Lan</title>', ''],
     ['facebook', '<script type="application/json">["CurrentUserInitialData",[],{"USER_ID":"1","NAME":"Lan Nguy\\u1ec5n"},1]</script>', 'Lan Nguyễn'],
     ['facebook', '<script type="application/json">["CurrentUserInitialData",[],{"USER_ID":"0","NAME":""},1]</script>', ''],
     ['instagram', nav('lan.ng', `<img src="${PX}" width="24" height="24">`), '@lan.ng'], ['threads', nav('@lan.ng', '<svg width="24" height="24"></svg>'), '@lan.ng'],
@@ -139,6 +139,17 @@ async function run() {
   assert.ok(await run('focusComposer()'));
   await w.webContents.insertText('Chào bạn, "mẫu" 😀');
   assert.equal(await w.webContents.executeJavaScript('c.textContent'), 'Chào bạn, "mẫu" 😀');
+  // Nhóm ghép ảnh, ảnh của chính mình, thanh quảng cáo, tên có emoji.
+  const mini = (n) => `<img src="https://a.invalid/${n}.jpg" style="width:22px;height:22px">`;
+  await load(wrap(face(`<div style="width:48px;height:48px">${mini(1)}${mini(2)}</div>`)) + `<div class="nav__tabs__zalo"><div id="avatar"><img src="https://a.invalid/me.jpg"></div></div>`);
+  assert.deepEqual((await run('scan("zalo")')).rows.map((x) => [x.avatar, x.faces, x.key]), [['', ['https://a.invalid/1.jpg', 'https://a.invalid/2.jpg'], 'Lan|']]);
+  assert.equal(await run('myPicture("zalo")'), 'https://a.invalid/me.jpg');
+  await load(`<body style="margin:0"><div id="ad" style="display:flex;height:36px"><p style="flex:1;margin:0">Lưu trữ <a>Tải ngay</a></p><i style="width:20px" onclick="ad.remove()">x</i></div><div style="position:fixed;left:400px;top:20px"><b>Lan <img alt="😀"> Nguyễn</b></div>`);
+  await run('scan("zalo")');
+  assert.equal(await w.webContents.executeJavaScript('!!document.getElementById("ad")'), false);
+  assert.ok((await run('composer("Lan 😀 Nguyễn", 320)')).here);
+  assert.ok(!(await run('composer("Lan", 320)')).here);
+
   // Trước khi tự gửi: tên phải nằm ở đầu khung chat, tên trong danh sách bên trái không tính.
   await load(`<body style="margin:0;height:100vh"><b style="position:fixed;left:20px;top:20px">Minh</b><b style="position:fixed;left:400px;top:20px">Lan Nguyễn</b><div contenteditable="true" style="position:fixed;left:360px;bottom:0;width:500px;height:40px">nháp</div><input placeholder="Tìm kiếm" style="position:fixed;left:20px;top:60px;width:200px;height:30px">`);
   assert.deepEqual(await run('composer("Lan Nguyễn", 320)'), { here: true, text: 'nháp' });

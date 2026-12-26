@@ -92,7 +92,7 @@ function allRows() {
     const link = linkIdOf(id);
     if (have.has(id) || !state[link]) continue;
     const old = { preview: '', time: '', ts: 0, avatar: '', ...seen.get(id), id, link, platform: linkOf(link).platform, name: marks.rows[id].name, unread: false };
-    rows.push({ ...old, person: personOf(old), avatar: picture(old.avatar, views[link].webContents.session) });
+    rows.push(withPictures({ ...old, person: personOf(old) }, views[link].webContents.session));
   }
   return rows.map((r) => {
     const m = marks.rows[r.id] || {};
@@ -127,7 +127,7 @@ function push() {
     return;
   }
   const list = links.map((l) => ({ ...l, custom: l.label, label: nameOf(l), short: l.label || l.user || l.base, on: !!views[l.id], ok: !!(state[l.id]?.rows.length || state[l.id]?.user) }));
-  const msg = { section, name: account.name, avatar: account.avatar, pinAfter: account.pinAfter, passAfter: account.passAfter, active, panel, notice, rows, links: list, contacts, templates, labels: marks.labels, schedule, auto };
+  const msg = { section, name: account.name, avatar: account.avatar, avatarAuto: account.avatarAuto !== false, pinAfter: account.pinAfter, passAfter: account.passAfter, active, panel, notice, rows, links: list, contacts, templates, labels: marks.labels, schedule, auto };
   for (const v of [side, main]) if (!v.webContents.isDestroyed()) v.webContents.send('state', msg);
 }
 
@@ -181,6 +181,7 @@ async function openChat(id) {
   if (marks.rows[id]?.unread) setMark(id, { unread: false });
   go('chat', { link, id });
   wc.focus();
+  confirmOpen(id);
 }
 
 const FB_CHAT = /^\/messages\/(e2ee\/)?t\/\d+\/?$/;
@@ -199,12 +200,32 @@ const locateRow = (id) => {
   return inPage(link, `locate(${JSON.stringify(linkOf(link).platform)}, ${JSON.stringify(id.slice(link.length + 1))}, ${JSON.stringify(seen.get(id)?.preview || '')})`);
 };
 
+const lookAt = (id) => {
+  const link = linkIdOf(id), name = (seen.get(id)?.name || schedule.find((s) => s.to === id)?.name || '').trim();
+  return inPage(link, `composer(${JSON.stringify(name)}, ${state[link].right})`);
+};
+
+// Sau khi bấm một dòng, kiểm tra nền tảng đã thật sự chuyển sang đúng người; chưa thì bấm lại một lần rồi cảnh báo.
+async function confirmOpen(id) {
+  for (let i = 0; i < 12; i++) {
+    await sleep(400);
+    if (active?.id !== id || section !== 'chat' || locked) return;
+    if ((await lookAt(id).catch(() => null))?.here) return;
+    if (i === 4 && !sending) {
+      const spot = await locateRow(id).catch(() => null);
+      if (spot && active?.id === id) click(views[linkIdOf(id)].webContents, spot);
+    }
+  }
+  if (active?.id !== id || section !== 'chat') return;
+  notice = 'Hãy kiểm tra tên ở đầu khung chat trước khi nhắn: có thể nền tảng chưa chuyển sang đúng hội thoại.';
+  push();
+}
+
 // Trả về '' khi đã gửi, hoặc lý do không gửi. Chỉ nhấn gửi khi tên ở đầu khung chat đúng người và ô nhập chỉ có đúng câu này.
 async function send(id, text) {
   const link = linkIdOf(id), key = id.slice(link.length + 1), view = views[link];
   if (!view) return 'Tài khoản này chưa mở.';
-  const wc = view.webContents, name = (seen.get(id)?.name || schedule.find((s) => s.to === id)?.name || '').trim();
-  const look = () => inPage(link, `composer(${JSON.stringify(name)}, ${state[link].right})`);
+  const wc = view.webContents, look = () => lookAt(id);
   const until = async (ok) => {
     for (let i = 0; i < 20; i++) {
       await sleep(400);
@@ -299,14 +320,30 @@ function picture(url, ses) {
     if (pictures.size > 1000) pictures.clear();
     pictures.set(url, '');
     ses.fetch(url).then(async (res) => {
-      const type = (res.headers.get('content-type') || '').split(';')[0], buf = Buffer.from(await res.arrayBuffer());
-      if (!res.ok || !/^image\/(jpeg|png|webp|gif|avif)$/.test(type)) return;
+      const type = (res.headers.get('content-type') || '').split(';')[0].replace('image/jpg', 'image/jpeg'), buf = Buffer.from(await res.arrayBuffer());
+      const ok = res.ok && /^image\/(jpeg|png|webp|gif|avif)$/.test(type);
+      if (!ok) throw new Error(`${res.status} ${type}`); // Zalo ghi image/jpg, không đúng chuẩn
       const small = nativeImage.createFromBuffer(buf); // không đọc được webp/avif, khi đó giữ ảnh gốc nếu nhỏ
-      if (!small.isEmpty()) pictures.set(url, 'data:image/jpeg;base64,' + small.resize({ width: 96 }).toJPEG(80).toString('base64'));
+      if (!small.isEmpty()) {
+        const img = small.resize({ width: 128 });
+        pictures.set(url, type === 'image/png' ? img.toDataURL() : 'data:image/jpeg;base64,' + img.toJPEG(80).toString('base64')); // giữ nền trong suốt của PNG
+      }
       else if (buf.length < 100e3) pictures.set(url, `data:${type};base64,${buf.toString('base64')}`);
-    }).catch(() => setTimeout(() => pictures.delete(url), 60e3)); // mất mạng: thử lại sau một phút
+    }).catch(() => setTimeout(() => pictures.delete(url), 60e3)); // chưa tải được: thử lại sau một phút
   }
   return pictures.get(url);
+}
+const withPictures = (r, ses) => ({ ...r, avatar: picture(r.avatar, ses), faces: (r.faces || []).map((f) => picture(f, ses)).filter(Boolean) });
+
+// Ảnh chính của app theo tài khoản kết nối đầu tiên, trừ khi bạn đã tự chọn ảnh khác.
+function syncAvatar() {
+  const first = links.find((l) => l.platform !== 'threads'); // Threads không hiện ảnh của bạn trên trang tin nhắn
+  const me = first && state[first.id]?.me;
+  if (!me || account.avatarAuto === false) return;
+  const data = picture(me, views[first.id].webContents.session);
+  if (!data || data === account.avatar) return;
+  account = accountLib.change(account, { avatar: data });
+  store('account', account);
 }
 
 async function poll(link, view) {
@@ -321,7 +358,10 @@ async function poll(link, view) {
       s.user = user;
       if (user && user !== link.user) { link.user = user; storeLinks(); }
     }
-    const rows = merge(link, res.rows, seen).map((r) => ({ ...r, person: personOf(r), avatar: picture(r.avatar, view.webContents.session) }));
+    s.me ||= await inPage(link.id, `myPicture(${JSON.stringify(link.platform)})`);
+    if (views[link.id] !== view) return;
+    syncAvatar();
+    const rows = merge(link, res.rows, seen).map((r) => ({ ...r, person: personOf(r) })).map((r) => withPictures(r, view.webContents.session));
     if (s.ready) rows.filter((r) => r.fresh && !(win.isFocused() && section === 'chat' && active?.id === r.id)).forEach((r) => { notify(r); autoReply(r); });
     const connected = !s.ready && rows.length > 0;
     s.ready ||= connected;
@@ -350,12 +390,12 @@ function openLink(link) {
   const ses = session.fromPartition('persist:' + id);
   ses.setPermissionRequestHandler((_wc, perm, cb) => cb(['clipboard-sanitized-write', 'fullscreen'].includes(perm)));
   const view = views[id] = new WebContentsView({ webPreferences: { session: ses, backgroundThrottling: false } });
-  state[id] = { rows: [], right: 0, ready: false, user: '' };
+  state[id] = { rows: [], right: 0, ready: false, user: '', me: '' };
   const wc = view.webContents;
   // Bỏ tên app khỏi User-Agent: tên có dấu làm Meta trả lỗi 4xx.
   wc.setUserAgent(wc.getUserAgent().replace(/(Gecko\) ).*?(Chrome\/\S+).*?( Safari)/, '$1$2$3'));
   wc.on('input-event', touched);
-  wc.on('did-navigate', () => { if (views[id] === view) state[id].user = ''; }); // có thể vừa đăng nhập tài khoản khác
+  wc.on('did-navigate', () => { if (views[id] === view) state[id].user = state[id].me = ''; }); // có thể vừa đăng nhập tài khoản khác
   wc.setWindowOpenHandler(({ url }) => {
     if (/^https?:/.test(url)) shell.openExternal(url);
     return { action: 'deny' };
@@ -386,6 +426,7 @@ open('refresh', push);
 open('signup', (form) => {
   if (account) return;
   try { account = accountLib.change({}, form); } catch (e) { notice = e.message; return push(); }
+  if (form.avatar) account.avatarAuto = false;
   store('account', account);
   passAt = Date.now();
   unlock();
@@ -432,7 +473,14 @@ on('updateAccount', ({ current, ...patch }) => {
   return ok;
 });
 on('setAvatar', (avatar) => {
-  try { account = accountLib.change(account, { avatar }); store('account', account); notice = 'Đã đổi ảnh đại diện.'; } catch (e) { notice = e.message; }
+  try { account = { ...accountLib.change(account, { avatar }), avatarAuto: false }; store('account', account); notice = 'Đã đổi ảnh đại diện.'; } catch (e) { notice = e.message; }
+  push();
+});
+on('syncAvatar', () => {
+  account.avatarAuto = true;
+  store('account', account);
+  syncAvatar();
+  notice = 'Đã dùng ảnh của tài khoản kết nối đầu tiên.';
   push();
 });
 on('addLink', (platform) => {

@@ -93,6 +93,13 @@ function pictureOf(row) {
   return '';
 }
 
+// Nhóm không có ảnh riêng thì nền tảng ghép ảnh nhỏ của vài thành viên.
+function facesOf(row) {
+  const left = row.getBoundingClientRect().left;
+  return [...row.querySelectorAll('img')].filter((i) => { const r = i.getBoundingClientRect(); return r.width >= 12 && r.right <= left + 72 && /^https:/.test(i.currentSrc || i.src); })
+    .slice(0, 4).map((i) => i.currentSrc || i.src);
+}
+
 function readRow(row) {
   let toks = tokens(row);
   const badge = toks.find((t) => /^(\d{1,3}\+?|N)$/.test(t.text) && hasBackground(t.el));
@@ -118,7 +125,7 @@ function readRow(row) {
   return {
     key: href ? new URL(href, location.href).pathname : name + '|' + avatarId,
     name, preview: join(more), time: time ? time.text.replace(/^[·•\s]+/, '') : '', ts: time ? parseTime(time.text) : null,
-    unread, avatar: /^(https|data):/.test(avatar) ? avatar : '', el: row, nameEl: line[0].el,
+    unread, avatar: /^(https|data):/.test(avatar) ? avatar : '', faces: avatar ? [] : facesOf(row), el: row, nameEl: line[0].el,
   };
 }
 
@@ -187,7 +194,7 @@ function whoami(platform) {
   const user = {
     gmail: () => document.title.match(/.* - (\S+@\S+) - /)?.[1],
     facebook: () => inScripts(/"CurrentUserInitialData",\[\],\{[^{}]*?"NAME":"((?:[^"\\]|\\.)+)"/),
-    zalo: () => document.title.match(/^(?:\(\d+\+?\)\s*)?Zalo - (.+)$/)?.[1],
+    zalo: () => document.querySelector('.nav__tabs__zalo') && document.title.match(/^(?:\(\d+\+?\)\s*)?Zalo - (?!Đăng nhập)(.+)$/)?.[1], // trang đăng nhập cũng có tiêu đề dạng này
     instagram: () => inNav('a[href]:has(img)', /^\/([\w.]+)\/$/),
     threads: () => inNav('a[href]:has(svg)', /^\/@([\w.]+)\/?$/),
     tiktok: () => document.querySelector('[data-e2e="nav-profile"]')?.closest('a')?.getAttribute('href').match(/^\/(@[\w.]+)/)?.[1],
@@ -195,7 +202,34 @@ function whoami(platform) {
   return (user || '').trim().slice(0, 80);
 }
 
+// Ảnh đại diện của chính tài khoản đang đăng nhập; '' nếu nền tảng không hiện (Threads).
+function myPicture(platform) {
+  const img = {
+    zalo: () => document.querySelector('.nav__tabs__zalo [id*="avatar"] img, .nav__tabs__zalo img:not([class*="santa"])'),
+    facebook: () => [...document.querySelectorAll('[role="banner"] image')].sort((a, b) => b.getBoundingClientRect().left - a.getBoundingClientRect().left)[0],
+    instagram: () => [...document.querySelectorAll('a[href]:has(img)')].find((a) => { const r = a.getBoundingClientRect(); return r.width > 0 && r.left < 40; })?.querySelector('img'),
+    tiktok: () => document.querySelector('[data-e2e="nav-profile"] img'),
+    gmail: () => document.querySelector('a[aria-label*="@"] img'),
+    threads: () => null,
+  }[platform]();
+  const url = img ? img.currentSrc || img.src || img.href?.baseVal || '' : '';
+  return /^https:/.test(url) ? url : '';
+}
+
+// Đóng thanh mời tải ứng dụng ở đầu trang Zalo bằng chính nút X của nó; không có nút thì ẩn đi.
+function closeAd() {
+  const link = [...document.querySelectorAll('a, button, span, div')].find((e) => !e.children.length && /^(tải ngay|download now)$/i.test(e.textContent.trim()) && e.getBoundingClientRect().top < 40);
+  let bar = link;
+  while (bar?.parentElement && bar.parentElement.getBoundingClientRect().height <= 60) bar = bar.parentElement;
+  if (!bar || bar.getBoundingClientRect().width < innerWidth * 0.9) return;
+  if (bar.dataset.closed) { bar.style.display = 'none'; return; }
+  bar.dataset.closed = '1';
+  const x = [...bar.querySelectorAll('*')].filter((e) => { const r = e.getBoundingClientRect(); return e !== link && r.width > 0 && r.width < 48 && r.left > innerWidth * 0.8; }).at(-1);
+  x?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+}
+
 function scan(platform) {
+  if (platform === 'zalo') closeAd();
   if (platform === 'gmail') {
     const main = [...document.querySelectorAll('[role="main"]')].find((e) => e.checkVisibility());
     return { right: main ? Math.round(main.getBoundingClientRect().left) : 0, rows: gmailRows() };
@@ -234,10 +268,15 @@ function focusComposer() {
 // Dùng trước khi tự gửi: tên ở đầu khung chat có đúng người cần gửi không (here), và ô nhập đang có gì (text).
 function composer(name, listRight) {
   const box = composerBox(), flat = (s) => s.replace(/[\u200b\ufeff]/g, '').replace(/\s+/g, ' ').trim();
+  const norm = (s) => flat(s).normalize('NFC').replace(/[^\p{L}\p{N}]/gu, '') || flat(s), want = norm(name);
   let here = false;
   const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let n = w.nextNode(); n && !here; n = w.nextNode()) {
-    if (flat(n.data) !== name) continue;
+    if (!norm(n.data) || !want.includes(norm(n.data))) continue;
+    // Tên có emoji bị chia thành nhiều mẩu, nên so cả phần tử chứa nó.
+    let box = n.parentElement;
+    for (let i = 0; i < 3 && norm(box.textContent) !== want && box.parentElement; i++) box = box.parentElement;
+    if (norm(box.textContent) !== want) continue;
     const range = document.createRange();
     range.selectNodeContents(n);
     const r = range.getBoundingClientRect();

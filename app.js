@@ -169,7 +169,7 @@ function contactsView() {
     const q = fold(query);
     const list = live().filter((c) => (!contactFilter || c.accounts.some((a) => a.platform === contactFilter)) && fold([c.name, c.phone, c.email, ...labelsOf(c)].join(' ')).includes(q)).sort((a, b) => a.name.localeCompare(b.name, 'vi'));
     body.replaceChildren(...list.map((c) => el('tr', { 'aria-selected': String(c.id === contactId) },
-      el('td', {}, el('button.who', { type: 'button', onclick: () => { contactId = c.id; fill(); show(); } }, avatar(c.name, c.accounts.map((a) => rowOf(a.id)?.avatar).find(Boolean)), c.name)),
+      el('td', {}, el('button.who', { type: 'button', onclick: () => { contactId = c.id; fill(); show(); } }, avatar(c.name, c.accounts.map((a) => rowOf(a.id)?.avatar).find(Boolean), c.accounts.map((a) => rowOf(a.id)?.faces).find((f) => f?.length)), c.name)),
       el('td', {}, el('span.icons', { title: c.accounts.map(ownLabel).join(', ') }, [...new Set(c.accounts.map((a) => a.platform))].map(icon), el('small', {}, c.accounts.map((a) => via(state.links, a.id)).filter(Boolean).join(', ')))),
       el('td', {}, labelsOf(c).map(tagChip)), el('td', {}, c.phone))));
     if (!list.length) body.append(el('tr', {}, el('td.dim', { colSpan: 4 }, live().length ? 'Không có liên hệ phù hợp.' : 'Danh bạ tự thêm người khi app đọc được hội thoại.')));
@@ -203,7 +203,7 @@ function accountView() {
       if (await api.updateAccount({ name: name.value, password: pass.value, pin: pin.value, pinAfter: +pinAfter.value, passAfter: +passAfter.value, current: current.value })) pass.value = pin.value = '';
       current.value = '';
     } },
-    el('h2', {}, 'Hồ sơ'), avatarPicker(state.name, state.avatar, (d) => api.setAvatar(d)), field('Tên', name),
+    el('h2', {}, 'Hồ sơ'), avatarPicker(state.name, state.avatar, (d) => api.setAvatar(d)), state.links.length > 0 && !state.avatarAuto && btn('Dùng ảnh từ tài khoản kết nối đầu tiên', () => api.syncAvatar(), '.link'), field('Tên', name),
     el('h2', {}, 'Tự động khóa'), field('Hỏi mã PIN khi không dùng (phút, 0 là tắt)', pinAfter), field('Hỏi lại mật khẩu sau (giờ, 0 là tắt)', passAfter),
     el('h2', {}, 'Đổi mật khẩu và mã PIN'), field('Mật khẩu mới', pass), rules, field('Mã PIN mới', pin),
     el('h2', {}, 'Lưu thay đổi'), field('Mật khẩu hiện tại', current), el('button.primary', { type: 'submit' }, 'Lưu')));
@@ -269,7 +269,7 @@ function autoView() {
 function panelView(row) {
   const c = contactOf(row.person);
   const act = (on, yes, no, patch, disabled) => el('button', { type: 'button', disabled: !!disabled, 'aria-pressed': String(on), onclick: () => api.mark({ id: row.id, ...patch }) }, on ? yes : no);
-  return [el('div.hero', {}, avatar(row.name, row.avatar), el('div', {}, el('b', {}, c?.name || row.name), el('small', {}, state.links.find((l) => l.id === row.link)?.label))),
+  return [el('div.hero', {}, avatar(row.name, row.avatar, row.faces), el('div', {}, el('b', {}, c?.name || row.name), el('small', {}, state.links.find((l) => l.id === row.link)?.label))),
     el('div.acts', {}, act(row.pin, 'Bỏ ghim', 'Ghim', { pin: !row.pin }), act(row.star, 'Bỏ sao', 'Gắn sao', { star: !row.star }), act(row.marked, 'Bỏ chưa đọc', 'Chưa đọc', { unread: !row.marked }, row.unread && !row.marked)),
     el('h3', {}, 'Nhãn'), labelPicker([row.id]),
     el('h3', {}, 'Câu mẫu'),
@@ -301,7 +301,7 @@ function render() {
     draw($('view'), ['auto'], autoView);
     draw($('jobs'), s.schedule, scheduleList);
     draw($('autobox'), [s.auto, s.labels, s.links.map((l) => [l.id, l.label])], autoForm);
-  } else if (s.section === 'account') draw($('view'), ['account', s.name, s.pinAfter, s.passAfter], accountView);
+  } else if (s.section === 'account') draw($('view'), ['account', s.name, s.avatar, s.avatarAuto, s.pinAfter, s.passAfter], accountView);
   else draw($('view'), ['chat'], () => el('div.blank', {}, icon('chat'), el('h1', {}, 'Chọn một hội thoại'), el('p', {}, 'Tin nhắn từ mọi nền tảng nằm ở danh sách bên trái.')));
   const row = withPanel && s.active && s.rows.find((r) => r.id === s.active.id);
   if (!withPanel || !s.active) draw($('panel'), ['none'], () => withPanel && el('p.dim', {}, 'Thông tin liên hệ và câu mẫu sẽ hiện ở đây.'));

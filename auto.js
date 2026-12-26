@@ -21,7 +21,7 @@ function inHours({ when, from, to }, now) {
   return from <= to ? t >= from && t < to : t >= from || t < to; // khung giờ có thể qua nửa đêm
 }
 
-// sent: { "<hội thoại>|<câu>": mốc gửi }. Trả về { text, key } hoặc null.
+// sent: { "<tài khoản>:<tên>|<câu>": mốc gửi }. Trả về { text, key } hoặc null.
 function reply(conf, row, labels, sent, now = Date.now()) {
   if (!conf.on || row.platform === 'gmail' || !conf.links.includes(row.link) || !inHours(conf, now)) return null;
   if (conf.label && !labels.includes(conf.label)) return null;
@@ -29,7 +29,7 @@ function reply(conf, row, labels, sent, now = Date.now()) {
   if (/^[^:]{1,40}:\s/.test(row.preview)) return null;
   const said = words(row.preview);
   const rule = conf.rules.find((r) => r.words.split(',').map(words).some((w) => w.trim() && said.includes(w)));
-  const text = rule ? rule.text : conf.text, key = `${row.id}|${text}`;
+  const text = rule ? rule.text : conf.text, key = `${row.link}:${row.name}|${text}` /* mã hội thoại có thể đổi theo ảnh đại diện, tên thì không */;
   if (!text || now - (sent[key] || 0) < conf.every * HOUR) return null;
   if (Object.values(sent).filter((t) => now - t < HOUR).length >= MAX_PER_HOUR) return null;
   return { text, key };

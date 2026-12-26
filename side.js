@@ -23,7 +23,7 @@ function render() {
   const rows = state.rows.filter((r) => (!filter || filter === 'link:' + r.link || r.labels.some((l) => filter === 'label:' + l)) && (mode === 'all' || r[mode]) && fold([r.name, r.preview, ...r.labels].join('\n')).includes(q));
   $('list').replaceChildren(...rows.map((r) => el('li', {}, el('button.row' + (r.unread ? '.unread' : ''),
     { type: 'button', 'aria-current': String(state.active?.id === r.id), onclick: () => api.open(r.id), oncontextmenu: (e) => { e.preventDefault(); api.rowMenu(r.id); } },
-    avatar(r.name, r.avatar), el('span.name', {}, r.name), el('span.time', {}, r.pin && icon('pin'), r.star && icon('star'), r.time),
+    avatar(r.name, r.avatar, r.faces), el('span.name', {}, r.name), el('span.time', {}, r.pin && icon('pin'), r.star && icon('star'), r.time),
     el('span.pre', {}, r.labels.map((l) => el('i.sq.c' + state.labels.indexOf(l) % 6, { title: l, role: 'img', 'aria-label': 'Nhãn ' + l })), r.preview), el('span.via', { title: state.links.find((l) => l.id === r.link)?.label || LABELS[r.platform] }, el('span', {}, via(state.links, r.link)), icon(r.platform))))));
   if (!rows.length) $('list').append(el('li.empty', {}, state.rows.length ? 'Không có hội thoại phù hợp.' : 'Chưa đọc được hội thoại nào. Vào Kết nối để thêm tài khoản.'));
   // App chỉ biết tin mới nhất của mỗi hội thoại; tin cũ hơn thì nhờ ô tìm kiếm của chính nền tảng.

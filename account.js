@@ -29,7 +29,7 @@ function change(acc, { name, password, pin, pinAfter, passAfter, avatar }) {
     out[k] = v;
   }
   if (avatar !== undefined) {
-    if (avatar && !(/^data:image\/jpeg;base64,[\w+/=]+$/.test(avatar) && avatar.length < 300e3)) throw new Error('Ảnh đại diện không hợp lệ.');
+    if (avatar && !(/^data:image\/(jpeg|png);base64,[\w+/=]+$/.test(avatar) && avatar.length < 300e3)) throw new Error('Ảnh đại diện không hợp lệ.');
     out.avatar = avatar;
   }
   return out;
