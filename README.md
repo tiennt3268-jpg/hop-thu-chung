@@ -17,7 +17,7 @@ Vào mục **Releases** của trang này, tải file hợp với máy của bạ
 Không rõ Windows của bạn là loại nào: vào **Settings > System > About**, xem dòng **System type**. App cần Windows 10 trở lên.
 
 **Mac**
-1. Mở file `.dmg`, kéo **Hộp Thư Chung** vào thư mục **Applications**.
+1. Mở file `.dmg`, kéo **Hop Thu Chung** vào thư mục **Applications**.
 2. Mở app. Lần đầu macOS sẽ chặn vì app chưa đăng ký với Apple.
 3. Vào **System Settings > Privacy & Security**, kéo xuống dưới, bấm **Open Anyway**.
 
@@ -54,8 +54,8 @@ Hai chức năng tự gửi chỉ chạy khi app đang mở, tài khoản đang 
 ## Bảo mật và dữ liệu
 
 - App không có máy chủ. Tài khoản, danh bạ, câu mẫu và phiên đăng nhập chỉ nằm trên máy bạn:
-  - Mac: `~/Library/Application Support/Hộp Thư Chung`
-  - Windows: `%APPDATA%\Hộp Thư Chung`
+  - Mac: `~/Library/Application Support/Hop Thu Chung`
+  - Windows: `%APPDATA%\Hop Thu Chung`
 - Mật khẩu và mã PIN chỉ khóa màn hình app, không mã hóa các file trên. Nên bật FileVault (Mac) hoặc BitLocker (Windows).
 - Quên mật khẩu: thoát app, xóa file `account.json` trong thư mục dữ liệu rồi đăng ký lại. Danh bạ, câu mẫu và tài khoản đã kết nối vẫn còn.
 
@@ -74,6 +74,8 @@ npm start            # chạy từ mã nguồn
 npm test
 npm run build:mac    # hoặc build:win64, build:win32; kết quả nằm trong dist/
 ```
+
+Giữ `productName` không dấu: tên có dấu làm app Mac bị thoát ngay khi mở.
 
 Bản Windows 32-bit dùng Electron 43 vì các bản mới hơn không còn hỗ trợ 32-bit.
 

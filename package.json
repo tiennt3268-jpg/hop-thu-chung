@@ -1,6 +1,6 @@
 {
   "name": "hop-thu-chung",
-  "productName": "Hộp Thư Chung",
+  "productName": "Hop Thu Chung",
   "version": "1.1.0",
   "private": true,
   "main": "main.js",
@@ -18,7 +18,7 @@
   "author": "Tien Ngo",
   "build": {
     "appId": "local.hopthuchung",
-    "productName": "Hộp Thư Chung",
+    "productName": "Hop Thu Chung",
     "files": [
       "*.js",
       "*.html",
@@ -31,6 +31,9 @@
       "icon": "assets/logo-app.icns",
       "identity": "-",
       "hardenedRuntime": false,
+      "extendInfo": {
+        "CFBundleDisplayName": "Hộp Thư Chung"
+      },
       "category": "public.app-category.social-networking",
       "artifactName": "HopThuChung-${version}-mac-chip-M.dmg"
     },
