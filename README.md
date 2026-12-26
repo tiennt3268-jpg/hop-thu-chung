@@ -29,7 +29,11 @@ Chỉ bỏ qua các cảnh báo này với file tải từ đúng trang này.
 
 ## Sử dụng
 
-**Đăng ký và đăng nhập.** Lần đầu trên mỗi máy, chọn **Đăng ký**; các lần sau chọn **Đăng nhập**. Tài khoản chỉ lưu trên máy đó, không dùng chung giữa các máy. Khi đăng ký, nhập tên, mật khẩu và mã PIN, có thể chọn thêm ảnh đại diện. Nếu không chọn, app lấy ảnh của tài khoản mạng xã hội kết nối đầu tiên. Mật khẩu cần ít nhất 8 ký tự, có chữ hoa, chữ thường, số và ký tự đặc biệt.
+**Đăng ký và đăng nhập.** Lần đầu trên mỗi máy, chọn **Đăng ký**; các lần sau chọn **Đăng nhập**. Tài khoản chỉ lưu trên máy đó, không dùng chung giữa các máy. Khi đăng ký, nhập tên, tên đăng nhập, mật khẩu và mã PIN, có thể thêm email, số điện thoại và ảnh đại diện. Nếu không chọn, app lấy ảnh của tài khoản mạng xã hội kết nối đầu tiên. Mật khẩu cần ít nhất 8 ký tự, có chữ hoa, chữ thường, số và ký tự đặc biệt.
+
+Ở màn đăng nhập, nhập tên đăng nhập, email hoặc số điện thoại đều được. Tài khoản tạo từ bản cũ đăng nhập bằng tên hiển thị, rồi bấm ảnh đại diện ở góc trái để thêm ba thông tin này.
+
+**Mã khôi phục.** Sau khi đăng ký, app hiện một mã khôi phục. Tài khoản cũ nhận mã ở lần nhập mật khẩu kế tiếp. Hãy cất mã ngoài app, vì mã chỉ hiện một lần. Muốn đổi mã, vào màn Tài khoản, nhập mật khẩu hiện tại rồi bấm **Tạo mã khôi phục mới**.
 
 **Kết nối mạng xã hội.** Ở màn hình **Kết nối**, bấm **Kết nối** trên nền tảng bạn muốn rồi đăng nhập như trên trình duyệt. App tự quay về khi đọc được danh sách chat. Bấm **Thêm** cạnh tên nền tảng để kết nối tài khoản thứ hai, thứ ba. Cột **Tài khoản** hiện tên người dùng đang đăng nhập, cột **Tên gọi** để bạn tự đặt, ví dụ "Zalo công việc".
 
@@ -57,7 +61,8 @@ Hai chức năng tự gửi chỉ chạy khi app đang mở, tài khoản đang 
   - Mac: `~/Library/Application Support/Hop Thu Chung`
   - Windows: `%APPDATA%\Hop Thu Chung`
 - Mật khẩu và mã PIN chỉ khóa màn hình app, không mã hóa các file trên. Nên bật FileVault (Mac) hoặc BitLocker (Windows).
-- Quên mật khẩu: thoát app, xóa file `account.json` trong thư mục dữ liệu rồi đăng ký lại. Danh bạ, câu mẫu và tài khoản đã kết nối vẫn còn.
+- Quên mật khẩu: bấm **Quên mật khẩu?** ở màn đăng nhập rồi đặt mật khẩu mới bằng mã khôi phục, hoặc Touch ID trên Mac. App không gửi mã qua email hay SMS vì không có máy chủ.
+- Không có mã và cũng không dùng được Touch ID: thoát app, xóa file `account.json` trong thư mục dữ liệu rồi đăng ký lại. Danh bạ, câu mẫu và tài khoản đã kết nối vẫn còn.
 
 ## Lỗi thường gặp
 

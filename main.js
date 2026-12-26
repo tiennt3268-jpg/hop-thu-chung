@@ -28,6 +28,7 @@ let active = null; // { link, id }
 let panel = true, notice = '';
 let locked = true, need = 'password', resume = ['home', null]; // need: cách mở khóa; resume: màn hình quay lại sau khi mở khóa
 let passAt = 0, usedAt = 0, fails = 0, waitUntil = 0;
+let code = ''; // mã khôi phục đang hiện, chỉ lưu bản băm khi người dùng báo đã cất
 // Khóa của views/state là mã tài khoản đã kết nối (link), một nền tảng có thể có nhiều link.
 const views = {}, state = {}, seen = new Map();
 
@@ -127,16 +128,17 @@ function push() {
   const rows = allRows();
   app.setBadgeCount(rows.filter((r) => r.unread).length);
   if (locked) {
-    for (const v of [side, main]) v.webContents.send('state', { section, notice, hasAccount: !!account, name: account?.name, avatar: account?.avatar, need, touchID: need === 'pin' && touchID() });
+    for (const v of [side, main]) v.webContents.send('state', { section, notice, hasAccount: !!account, name: account?.name, avatar: account?.avatar, need, login: account?.login || account?.username || account?.name, touchID: need === 'pin' && touchID(), bio: touchID() });
     return;
   }
   const list = links.map((l) => ({ ...l, custom: l.label, label: nameOf(l), short: l.label || l.user || l.base, on: !!views[l.id], ok: !!(state[l.id]?.rows.length || state[l.id]?.user) }));
-  const msg = { section, name: account.name, avatar: account.avatar, avatarAuto: account.avatarAuto !== false, pinAfter: account.pinAfter, passAfter: account.passAfter, active, panel, notice, rows, links: list, contacts, templates, labels: marks.labels, schedule, auto };
+  const msg = { section, code: section === 'code' ? code : '', username: account.username, email: account.email, phone: account.phone, name: account.name, avatar: account.avatar, avatarAuto: account.avatarAuto !== false, pinAfter: account.pinAfter, passAfter: account.passAfter, active, panel, notice, rows, links: list, contacts, templates, labels: marks.labels, schedule, auto };
   for (const v of [side, main]) if (!v.webContents.isDestroyed()) v.webContents.send('state', msg);
 }
 
 function lock(kind) {
-  if (!locked) resume = [section, active];
+  if (!locked) resume = section === 'code' ? ['home', null] : [section, active];
+  code = '';
   locked = true;
   need = kind;
   fails = 0;
@@ -147,6 +149,8 @@ function unlock() {
   locked = false;
   fails = 0;
   usedAt = Date.now();
+  // Chỉ đưa mã sau khi nhập mật khẩu, để người chỉ biết mã PIN không đổi được mật khẩu.
+  if (!account.recovery && need === 'password') { code = accountLib.newCode(); return go('code', null); }
   const [next, target] = resume;
   go(next, target && views[target.link] ? target : null);
 }
@@ -446,14 +450,18 @@ open('signup', (form) => {
   passAt = Date.now();
   unlock();
 });
-open('unlock', (text) => {
+open('unlock', ({ id, text }) => {
   if (!account || !locked) return;
   if (Date.now() < waitUntil) notice = 'Bạn đã nhập sai nhiều lần, hãy đợi 30 giây rồi thử lại.';
-  else if (accountLib.check(need === 'pin' ? account.pin : account.pass, text)) {
-    if (need === 'password') passAt = Date.now();
+  else if (accountLib.check(need === 'pin' ? account.pin : account.pass, text) && (need === 'pin' || accountLib.isMe(account, id))) {
+    if (need === 'password') {
+      passAt = Date.now();
+      account.login = String(id).trim();
+      store('account', account);
+    }
     return unlock();
   } else {
-    notice = need === 'pin' ? 'Mã PIN chưa đúng.' : 'Mật khẩu chưa đúng.';
+    notice = need === 'pin' ? 'Mã PIN chưa đúng.' : 'Thông tin đăng nhập hoặc mật khẩu chưa đúng.';
     if (++fails >= 5) {
       if (need === 'pin') { need = 'password'; notice = 'Sai mã PIN 5 lần, hãy nhập mật khẩu.'; }
       else waitUntil = Date.now() + 30e3;
@@ -461,6 +469,41 @@ open('unlock', (text) => {
     }
   }
   push();
+});
+// Quên mật khẩu: chứng minh bằng mã khôi phục hoặc Touch ID rồi đặt mật khẩu mới.
+open('recover', async ({ code: given, touch, password, pin }) => {
+  if (!account || !locked) return;
+  try {
+    if (Date.now() < waitUntil) throw new Error('Bạn đã nhập sai nhiều lần, hãy đợi 30 giây rồi thử lại.');
+    if (!password) throw new Error('Hãy nhập mật khẩu mới.');
+    accountLib.change(account, { password, pin }); // báo lỗi mật khẩu mới trước khi hỏi vân tay
+    if (touch) {
+      if (!touchID()) return;
+      try { await systemPreferences.promptTouchID('đặt lại mật khẩu Hộp Thư Chung'); } catch { throw new Error('Chưa xác nhận được Touch ID.'); }
+      if (!locked) return;
+    } else if (!accountLib.checkCode(account, given)) {
+      if (++fails >= 5) { fails = 0; waitUntil = Date.now() + 30e3; }
+      throw new Error('Mã khôi phục chưa đúng.');
+    }
+    account = accountLib.change(account, { password, pin });
+    delete account.recovery; // mã cũ hết hiệu lực, unlock sẽ đưa mã mới
+    need = 'password';
+    store('account', account);
+    passAt = Date.now();
+    unlock();
+  } catch (e) { notice = e.message; push(); }
+});
+on('newCode', (current) => {
+  if (!accountLib.check(account.pass, current)) { notice = 'Mật khẩu hiện tại chưa đúng.'; return push(); }
+  code = accountLib.newCode();
+  go('code', null);
+});
+on('codeSaved', () => {
+  if (!code) return;
+  account = accountLib.keepCode(account, code);
+  store('account', account);
+  code = '';
+  go('home', null);
 });
 open('usePassword', () => { if (locked) { need = 'password'; notice = ''; push(); } });
 open('touch', async () => {

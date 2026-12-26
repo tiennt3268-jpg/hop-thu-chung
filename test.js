@@ -47,6 +47,15 @@ async function run() {
   for (const password of ['bimat#12', 'BIMAT#12', 'Bimat##a', 'Bimat123', 'Bm#1']) assert.throws(() => account.change(acc, { password }), password);
   assert.throws(() => account.change(acc, { avatar: 'https://x.vn/a.jpg' }));
   assert.throws(() => account.change(acc, { pinAfter: -1 }));
+  const me = account.change(acc, { username: 'Lan.88', email: ' Lan@X.vn ', phone: '+84 901 234 567' });
+  for (const id of ['lan.88', 'LAN@x.vn', '0901234567', '+84901234567', '0901 234 567', 'lan']) assert.ok(account.isMe(me, id), id);
+  for (const id of ['', ' ', 'lan.8', '0901234568', undefined]) assert.ok(!account.isMe(me, id), String(id));
+  assert.ok(!account.isMe(acc, '') && account.isMe(acc, 'Lan'));
+  for (const bad of [{ username: 'a b' }, { email: 'x' }, { phone: 'abc' }, { phone: '12' }]) assert.throws(() => account.change(acc, bad));
+  assert.equal(account.change(me, { email: '' }).email, '');
+  assert.equal(account.change(me, { avatar: '' }).phone, '0901234567');
+  const code = account.newCode(), safe = account.keepCode(acc, code);
+  assert.ok(/^(\w{4}-){3}\w{4}$/.test(code) && account.checkCode(safe, code.toLowerCase().replaceAll('-', ' ')) && !account.checkCode(safe, '') && !account.checkCode(acc, '') && !account.checkCode(safe, account.newCode()));
   const kept = account.change(acc, { password: '', pin: '', pinAfter: 0, passAfter: 2 });
   assert.ok(kept.pass === acc.pass && kept.pinAfter === 0 && kept.passAfter === 2);
   assert.equal(account.due(acc, now, now, now + 4 * 60e3), null);

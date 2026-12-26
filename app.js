@@ -45,31 +45,70 @@ function avatarPicker(name, src, onpick) {
   return el('label.pick', {}, holder, el('span', {}, 'Chọn ảnh đại diện'), file);
 }
 
+// Ba cách đăng nhập, dùng ở màn đăng ký và màn tài khoản.
+function idInputs(required) {
+  const username = el('input', { required, value: state.username || '', pattern: '[A-Za-z0-9._]{3,30}', title: '3 đến 30 ký tự: chữ không dấu, số, dấu chấm hoặc gạch dưới' });
+  const email = el('input', { type: 'email', placeholder: 'Không bắt buộc', value: state.email || '' }), phone = el('input', { type: 'tel', placeholder: 'Không bắt buộc', value: state.phone || '' });
+  return { fields: [field('Tên đăng nhập', username), field('Email', email), field('Số điện thoại', phone)], values: () => ({ username: username.value, email: email.value, phone: phone.value }) };
+}
+
+function forgotForm(back) {
+  const code = el('input', { autocomplete: 'off', placeholder: 'XXXX-XXXX-XXXX-XXXX' });
+  const { input: pass, rules } = newPassword({ required: true });
+  const again = el('input', { type: 'password', required: true });
+  const pin = pinInput({ placeholder: 'Để trống nếu không đổi' });
+  const send = (touch) => {
+    code.required = !touch;
+    again.setCustomValidity(again.value === pass.value ? '' : 'Hai mật khẩu chưa giống nhau.');
+    if (form.reportValidity()) api.recover({ touch, code: code.value, password: pass.value, pin: pin.value });
+  };
+  again.oninput = () => again.setCustomValidity('');
+  const form = el('form.auth', { hidden: true, noValidate: true, onsubmit: (e) => { e.preventDefault(); send(false); } },
+    el('h1', {}, 'Đặt lại mật khẩu'),
+    el('p.dim', {}, state.bio ? 'Đặt mật khẩu mới rồi xác nhận bằng mã khôi phục hoặc Touch ID.' : 'Nhập mã khôi phục bạn đã cất và đặt mật khẩu mới.'),
+    field('Mã khôi phục', code), field('Mật khẩu mới', pass), rules, field('Nhập lại mật khẩu mới', again), field('Mã PIN mới', pin),
+    el('p.error.autherr', { role: 'alert' }),
+    el('button.primary', { type: 'submit' }, 'Đặt lại bằng mã khôi phục'),
+    state.bio && btn('Đặt lại bằng Touch ID', () => send(true), '.ghost'),
+    btn('Quay lại đăng nhập', back, '.link'));
+  return form;
+}
+
+function codeView() {
+  const copy = btn('Sao chép', async () => { await navigator.clipboard.writeText(state.code); copy.textContent = 'Đã sao chép'; }, '.ghost');
+  return el('div.sheet', {}, title('Mã khôi phục', 'Dùng để đặt lại mật khẩu khi bạn quên'), el('div.settings', {},
+    el('p', {}, 'Hãy chép mã này và cất ở nơi an toàn ngoài app. Mã chỉ hiện một lần. Ai có mã này và dùng máy của bạn đều mở được hộp thư.'),
+    el('code.recovery', {}, state.code), el('div.pills', {}, copy, btn('Tôi đã cất mã', () => api.codeSaved(), '.primary'))));
+}
+
 function authView() {
   const fresh = !state.hasAccount, byPin = !fresh && state.need === 'pin';
   const name = el('input', { required: true });
   const strong = fresh && newPassword({ required: true });
   const pass = fresh ? strong.input : byPin ? pinInput({ required: true }) : el('input', { type: 'password', required: true });
   let picture;
+  const login = el('input', { required: true, value: state.login || '', autocomplete: 'username' });
+  const ids = fresh && idInputs(true);
   const again = el('input', { type: 'password', required: true });
   const pin = pinInput({ required: true });
   const form = el('form.auth', {
     onsubmit: async (e) => {
       e.preventDefault();
-      if (!fresh) { const text = pass.value; pass.value = ''; return api.unlock(text); }
+      if (!fresh) { const text = pass.value; pass.value = ''; return api.unlock({ id: login.value, text }); }
       again.setCustomValidity(again.value === pass.value ? '' : 'Hai mật khẩu chưa giống nhau.');
-      if (form.reportValidity()) api.signup({ name: name.value, password: pass.value, pin: pin.value, avatar: picture });
+      if (form.reportValidity()) api.signup({ name: name.value, ...ids.values(), password: pass.value, pin: pin.value, avatar: picture });
     },
   },
   el('h1', {}, fresh ? 'Đăng ký tài khoản' : byPin ? 'Nhập mã PIN' : 'Đăng nhập'),
-  !fresh && el('div.whoami', {}, avatar(state.name, state.avatar), el('b', {}, state.name)),
+  byPin && el('div.whoami', {}, avatar(state.name, state.avatar), el('b', {}, state.name)),
   el('p.dim', {}, fresh ? 'Tài khoản này chỉ lưu trên máy của bạn.' : byPin ? 'Hộp thư đang khóa.' : 'Nhập mật khẩu để mở hộp thư của bạn.'),
-  fresh && avatarPicker('', '', (d) => { picture = d; }), fresh && field('Tên của bạn', name), field(byPin ? 'Mã PIN' : 'Mật khẩu', pass), fresh && strong.rules, fresh && field('Nhập lại mật khẩu', again),
+  fresh && avatarPicker('', '', (d) => { picture = d; }), fresh && el('div.pair', {}, field('Tên của bạn', name), ids.fields), !fresh && !byPin && field('Tên đăng nhập, email hoặc số điện thoại', login), field(byPin ? 'Mã PIN' : 'Mật khẩu', pass), fresh && strong.rules, fresh && field('Nhập lại mật khẩu', again),
   fresh && field('Mã PIN (4 đến 8 số, để mở khóa nhanh)', pin),
-  el('p.error', { id: 'autherr', role: 'alert' }),
+  el('p.error.autherr', { role: 'alert' }),
   el('button.primary', { type: 'submit' }, fresh ? 'Đăng ký' : byPin ? 'Mở khóa' : 'Đăng nhập'),
   state.touchID && btn('Mở bằng Touch ID', () => api.touch(), '.ghost'),
-  byPin && btn('Dùng mật khẩu', () => api.usePassword(), '.link'));
+  byPin && btn('Dùng mật khẩu', () => api.usePassword(), '.link'),
+  !fresh && !byPin && btn('Quên mật khẩu?', () => forget(true), '.link'));
   again.oninput = () => again.setCustomValidity('');
   // Mỗi máy có một tài khoản, nên chỉ một trong hai thẻ có biểu mẫu; thẻ kia nói rõ vì sao và chỉ đường quay lại.
   const info = el('div.auth', { hidden: true }, el('h1', {}, fresh ? 'Đăng nhập' : 'Đăng ký tài khoản'),
@@ -81,10 +120,17 @@ function authView() {
     form.hidden = login === fresh;
     info.hidden = !form.hidden;
   };
+  const reset = !fresh && !byPin && forgotForm(() => forget(false));
+  const forget = (yes) => {
+    form.hidden = tabs.hidden = yes;
+    reset.hidden = !yes;
+    document.querySelectorAll('.autherr').forEach((p) => { p.textContent = ''; });
+    (yes ? reset : form).querySelector('input').focus();
+  };
   pickTab(!fresh);
   setTimeout(() => (fresh ? name : pass).focus());
   return el('div.split', {}, el('div.brand', {}, el('img', { src: 'assets/logo-mark.svg', alt: 'Hộp Thư Chung' }), el('h1', {}, 'Mọi tin nhắn, một màn hình'),
-    el('p', {}, 'Messenger, Zalo, WhatsApp, Telegram, WeChat, Instagram, Threads, TikTok và Gmail.')), el('div.gate', {}, !byPin && tabs, form, info));
+    el('p', {}, 'Messenger, Zalo, WhatsApp, Telegram, WeChat, Instagram, Threads, TikTok và Gmail.')), el('div.gate', {}, !byPin && tabs, form, info, reset));
 }
 
 const unreadOf = (id) => state.rows.filter((r) => r.unread && (!id || r.link === id)).length;
@@ -225,16 +271,19 @@ function accountView() {
   const { input: pass, rules } = newPassword({ placeholder: 'Để trống nếu không đổi' });
   const pin = pinInput({ placeholder: 'Để trống nếu không đổi' });
   const current = el('input', { type: 'password', required: true });
+  const ids = idInputs(false);
   return el('div.sheet', {}, title('Tài khoản', 'Chỉ lưu trên máy này', btn('Đăng xuất', () => api.logout(), '.ghost')),
     el('form.settings', { onsubmit: async (e) => {
       e.preventDefault();
-      if (await api.updateAccount({ name: name.value, password: pass.value, pin: pin.value, pinAfter: +pinAfter.value, passAfter: +passAfter.value, current: current.value })) pass.value = pin.value = '';
+      if (await api.updateAccount({ name: name.value, ...ids.values(), password: pass.value, pin: pin.value, pinAfter: +pinAfter.value, passAfter: +passAfter.value, current: current.value })) pass.value = pin.value = '';
       current.value = '';
     } },
     el('h2', {}, 'Hồ sơ'), avatarPicker(state.name, state.avatar, (d) => api.setAvatar(d)), state.links.length > 0 && !state.avatarAuto && btn('Dùng ảnh từ tài khoản kết nối đầu tiên', () => api.syncAvatar(), '.link'), field('Tên', name),
+    el('h2', {}, 'Thông tin đăng nhập'), ids.fields,
     el('h2', {}, 'Tự động khóa'), field('Hỏi mã PIN khi không dùng (phút, 0 là tắt)', pinAfter), field('Hỏi lại mật khẩu sau (giờ, 0 là tắt)', passAfter),
     el('h2', {}, 'Đổi mật khẩu và mã PIN'), field('Mật khẩu mới', pass), rules, field('Mã PIN mới', pin),
-    el('h2', {}, 'Lưu thay đổi'), field('Mật khẩu hiện tại', current), el('button.primary', { type: 'submit' }, 'Lưu')));
+    el('h2', {}, 'Lưu thay đổi'), field('Mật khẩu hiện tại', current), el('button.primary', { type: 'submit' }, 'Lưu'),
+    btn('Tạo mã khôi phục mới', () => { if (current.reportValidity()) { api.newCode(current.value); current.value = ''; } }, '.link')));
 }
 
 const when = (at) => new Date(at).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' });
@@ -317,19 +366,20 @@ function render() {
   if (locked) {
     if (drawn.view !== JSON.stringify(['auth', s.hasAccount, s.need])) { drawn = {}; picks = null; known = new Set(); $('panel').replaceChildren(); }
     draw($('view'), ['auth', s.hasAccount, s.need], authView);
-    $('autherr').textContent = s.notice;
+    document.querySelectorAll('.autherr').forEach((p) => { p.textContent = s.notice; });
     return;
   }
   const shape = s.contacts.map((c) => [c.id, c.hidden, c.accounts]);
   if (s.section === 'home') draw($('view'), ['home', s.links, s.rows, s.name, live().length], homeView);
   else if (s.section === 'overview') draw($('view'), ['overview', s.links, s.rows, live().length], overviewView);
   else if (s.section === 'contacts') draw($('view'), ['contacts', shape, s.labels, s.rows.map((r) => r.labels.length && [r.id, r.labels]), s.rows.filter((r) => r.avatar || r.faces?.length).length], contactsView);
+  else if (s.section === 'code') draw($('view'), ['code', s.code], codeView);
   else if (s.section === 'templates') draw($('view'), ['templates', s.templates], templatesView);
   else if (s.section === 'auto') {
     draw($('view'), ['auto'], autoView);
     draw($('jobs'), s.schedule, scheduleList);
     draw($('autobox'), [s.auto, s.labels, s.links.map((l) => [l.id, l.label])], autoForm);
-  } else if (s.section === 'account') draw($('view'), ['account', s.name, s.avatar, s.avatarAuto, s.pinAfter, s.passAfter], accountView);
+  } else if (s.section === 'account') draw($('view'), ['account', s.name, s.username, s.email, s.phone, s.avatar, s.avatarAuto, s.pinAfter, s.passAfter], accountView);
   else draw($('view'), ['chat'], () => el('div.blank', {}, icon('chat'), el('h1', {}, 'Chọn một hội thoại'), el('p', {}, 'Tin nhắn từ mọi nền tảng nằm ở danh sách bên trái.')));
   const row = withPanel && s.active && s.rows.find((r) => r.id === s.active.id);
   if (!withPanel || !s.active) draw($('panel'), ['none'], () => withPanel && el('p.dim', {}, 'Thông tin liên hệ và câu mẫu sẽ hiện ở đây.'));

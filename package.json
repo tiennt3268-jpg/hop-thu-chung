@@ -1,7 +1,7 @@
 {
   "name": "hop-thu-chung",
   "productName": "Hop Thu Chung",
-  "version": "1.2.2",
+  "version": "1.3.0",
   "private": true,
   "main": "main.js",
   "scripts": {

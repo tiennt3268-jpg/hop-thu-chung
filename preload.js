@@ -1,6 +1,6 @@
 const { contextBridge, ipcRenderer } = require('electron');
 const api = { onState: (cb) => ipcRenderer.on('state', (_e, s) => cb(s)) };
-for (const ch of ['refresh', 'signup', 'unlock', 'usePassword', 'touch', 'lock', 'logout', 'updateAccount', 'disconnect', 'section', 'start', 'addLink', 'renameLink', 'setAvatar', 'syncAvatar', 'page', 'reload', 'open', 'insert', 'togglePanel', 'saveTemplates',
+for (const ch of ['refresh', 'signup', 'unlock', 'usePassword', 'recover', 'newCode', 'codeSaved', 'touch', 'lock', 'logout', 'updateAccount', 'disconnect', 'section', 'start', 'addLink', 'renameLink', 'setAvatar', 'syncAvatar', 'page', 'reload', 'open', 'insert', 'togglePanel', 'saveTemplates',
   'mark', 'rowMenu', 'addLabel', 'removeLabel', 'searchIn', 'addSchedule', 'sendNow', 'removeSchedule', 'saveAuto',
   'saveContact', 'newContact', 'updateContact', 'joinContacts', 'splitContact', 'removeContact']) {
   api[ch] = (arg) => ipcRenderer.invoke(ch, arg);
