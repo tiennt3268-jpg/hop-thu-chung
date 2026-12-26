@@ -1,8 +1,9 @@
 // Danh bạ đa nền tảng: một người (contact) có thể gắn với nhiều tài khoản (account).
 const { randomUUID } = require('node:crypto');
-const FIELDS = ['name', 'phone', 'email', 'note'];
+const DETAILS = ['phone', 'email', 'address', 'social', 'work', 'birthday'];
+const FIELDS = ['name', ...DETAILS, 'note'];
 
-const create = (name, accounts = []) => ({ id: randomUUID(), name, phone: '', email: '', note: '', accounts });
+const create = (name, accounts = []) => ({ id: randomUUID(), name, ...Object.fromEntries(DETAILS.map((f) => [f, ''])), note: '', accounts });
 const linkId = (accountId) => accountId.split(':')[0]; // tài khoản mạng xã hội của bạn mà liên hệ này nhắn tới
 const owner = (list, accountId) => list.find((c) => c.accounts.some((a) => a.id === accountId));
 
@@ -39,9 +40,9 @@ function join(list, { id, other }) {
   const a = list.find((c) => c.id === id), b = list.find((c) => c.id === other);
   if (!a || !b || a === b) return;
   a.accounts.push(...b.accounts);
-  for (const f of ['phone', 'email']) a[f] ||= b[f];
+  for (const f of DETAILS) a[f] ||= b[f] || '';
   // Hai giá trị khác nhau thì giữ giá trị bị thay trong ghi chú, không để mất.
-  const lost = ['phone', 'email'].filter((f) => b[f] && b[f] !== a[f]).map((f) => b[f]);
+  const lost = DETAILS.filter((f) => b[f] && b[f] !== a[f]).map((f) => b[f]);
   a.note = [a.note, b.note, ...lost].filter(Boolean).join('\n');
   list.splice(list.indexOf(b), 1);
 }

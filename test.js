@@ -159,6 +159,13 @@ async function run() {
   const bad = (name, more) => ({ id: name, name, phone: '', email: '', note: '', accounts: [{ id: `z:${name}|/a.jpg`, platform: 'zalo', name }], ...more });
   assert.deepEqual(contacts.repair([bad('Dad 6 giờ'), bad('Mẹ 13 giờ', { phone: '1' }), bad('Tour 5')]).map((c) => [c.name, c.accounts[0].id]), [['Mẹ', 'z:Mẹ|/a.jpg'], ['Tour 5', 'z:Tour 5|/a.jpg']]);
 
+  // Ghim bên nền tảng (dòng cũ nằm trên cùng) không được ảnh hưởng thứ tự của app.
+  const at2 = (name, ago) => ({ key: name, name, preview: '', unread: false, ts: now - ago });
+  assert.deepEqual(merge({ id: 'z', platform: 'zalo' }, [at2('Đã ghim', 72 * H), at2('Mới', H)], new Map(), now).sort((a, b) => b.ts - a.ts).map((x) => x.name), ['Mới', 'Đã ghim']);
+  const two = [{ ...contacts.create('A'), id: 'a', address: 'Quận 1' }, { ...contacts.create('A'), id: 'b', address: 'Quận 3', work: 'UEH' }];
+  contacts.join(two, { id: 'a', other: 'b' });
+  assert.deepEqual([two.length, two[0].address, two[0].work, two[0].note], [1, 'Quận 1', 'UEH', 'Quận 3']);
+
   // Nhóm ghép ảnh, ảnh của chính mình, thanh quảng cáo, tên có emoji.
   const mini = (n) => `<img src="https://a.invalid/${n}.jpg" style="width:22px;height:22px">`;
   await load(wrap(face(`<div style="width:48px;height:48px">${mini(1)}${mini(2)}</div>`)) + `<div class="nav__tabs__zalo"><div id="avatar"><img src="https://a.invalid/me.jpg"></div></div>`);

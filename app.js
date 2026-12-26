@@ -138,8 +138,8 @@ function labelPicker(ids) {
 
 function contactForm(c, inContacts) {
   const marked = c.accounts.filter((a) => a.platform !== 'gmail' && rowOf(a.id)).map((a) => a.id);
-  const input = (f, label, tag = 'input') => {
-    const i = el(tag, { value: c[f], onchange: () => { c[f] = i.value; api.updateContact({ id: c.id, [f]: i.value }); } });
+  const input = (f, label, tag = 'input', more = {}) => {
+    const i = el(tag, { ...more, value: c[f] || '', onchange: () => { c[f] = i.value; api.updateContact({ id: c.id, [f]: i.value }); } });
     return field(label, i);
   };
   // Người trùng tên lên đầu để gộp nhanh.
@@ -147,7 +147,7 @@ function contactForm(c, inContacts) {
   const pick = el('select', { onchange: () => pick.value && api.joinContacts({ id: c.id, other: pick.value }) }, el('option', { value: '' }, 'Gộp với liên hệ khác…'),
     others.map((o) => el('option', { value: o.id }, `${o.name} (${o.accounts.map(ownLabel).join(', ') || 'thêm tay'})`)));
   return el('div.contact', {},
-    input('name', 'Tên'), input('phone', 'Điện thoại'), input('email', 'Email'), input('note', 'Ghi chú', 'textarea'),
+    input('name', 'Tên'), input('phone', 'Điện thoại', 'input', { type: 'tel' }), input('email', 'Email', 'input', { type: 'email' }), input('address', 'Địa chỉ'), input('social', 'MXH khác', 'input', { placeholder: 'Link hoặc tên tài khoản' }), input('work', 'Công việc'), input('birthday', 'Sinh nhật', 'input', { type: 'date' }), input('note', 'Ghi chú', 'textarea'),
     marked.length > 0 && inContacts && [el('h3', {}, 'Nhãn'), labelPicker(marked)],
     el('h3', {}, 'Tài khoản'),
     c.accounts.map((a) => el('div.acc', {}, icon(a.platform), el('span', {}, a.name, via(state.links, a.id) && el('small', {}, 'Qua ' + via(state.links, a.id))), btn('Nhắn', () => api.open(a.id), '.link'),
@@ -158,7 +158,7 @@ function contactForm(c, inContacts) {
 
 function contactsView() {
   const typing = document.activeElement?.type === 'search'; // vẽ lại lúc đang gõ thì trả con trỏ về ô tìm
-  const search = el('input', { type: 'search', value: query, placeholder: 'Tìm tên, số, nhãn', 'aria-label': 'Tìm liên hệ', oninput: () => { query = search.value; fill(); } });
+  const search = el('input', { type: 'search', value: query, placeholder: 'Tìm trong danh bạ', 'aria-label': 'Tìm liên hệ', oninput: () => { query = search.value; fill(); } });
   const sel = el('select', { 'aria-label': 'Lọc theo nền tảng', onchange: () => { contactFilter = sel.value; fill(); } }, el('option', { value: '' }, 'Mọi nền tảng'), Object.entries(LABELS).map(([k, v]) => el('option', { value: k }, v)));
   sel.value = contactFilter;
   const body = el('tbody'), detail = el('section.detail');
@@ -177,7 +177,7 @@ function contactsView() {
   };
   const fill = () => {
     const q = fold(query);
-    const list = live().filter((c) => (!contactFilter || c.accounts.some((a) => a.platform === contactFilter)) && fold([c.name, c.phone, c.email, ...labelsOf(c)].join(' ')).includes(q)).sort((a, b) => a.name.localeCompare(b.name, 'vi'));
+    const list = live().filter((c) => (!contactFilter || c.accounts.some((a) => a.platform === contactFilter)) && fold([c.name, c.phone, c.email, c.address, c.social, c.work, c.note, ...labelsOf(c)].filter(Boolean).join(' ')).includes(q)).sort((a, b) => a.name.localeCompare(b.name, 'vi'));
     // Chỉ giữ dấu chọn của người đang hiện, để không xóa nhầm người đã bị bộ lọc ẩn đi.
     shown = list;
     ticked = new Set(list.map((c) => c.id).filter((id) => ticked.has(id)));
@@ -187,14 +187,14 @@ function contactsView() {
       el('td', {}, tick(c)),
       el('td', {}, el('button.who', { type: 'button', onclick: () => { contactId = c.id; fill(); show(); } }, avatar(c.name, c.accounts.map((a) => rowOf(a.id)?.avatar).find(Boolean), c.accounts.map((a) => rowOf(a.id)?.faces).find((f) => f?.length)), c.name)),
       el('td', {}, el('span.icons', { title: c.accounts.map(ownLabel).join(', ') }, [...new Set(c.accounts.map((a) => a.platform))].map(icon), el('small', {}, c.accounts.map((a) => via(state.links, a.id)).filter(Boolean).join(', ')))),
-      el('td', {}, labelsOf(c).map(tagChip)), el('td', {}, c.phone))));
-    if (!list.length) body.append(el('tr', {}, el('td.dim', { colSpan: 5 }, live().length ? 'Không có liên hệ phù hợp.' : 'Danh bạ tự thêm người khi app đọc được hội thoại.')));
+      el('td', {}, c.phone), el('td', { title: c.email }, c.email), el('td', {}, labelsOf(c).map(tagChip)))));
+    if (!list.length) body.append(el('tr', {}, el('td.dim', { colSpan: 6 }, live().length ? 'Không có liên hệ phù hợp.' : 'Danh bạ tự thêm người khi app đọc được hội thoại.')));
   };
   fill(); show();
   if (typing) setTimeout(() => search.focus());
   return el('div.sheet', {},
     title('Danh bạ', `${live().length} liên hệ`, bulk, search, sel, btn('Thêm liên hệ', async () => { contactId = await api.newContact(); drawn.view = ''; render(); }, '.primary')),
-    el('div.book', {}, el('div.scroll', {}, el('table.people', {}, el('thead', {}, el('tr', {}, el('th', {}, all), ['Tên', 'Nền tảng', 'Nhãn', 'Điện thoại'].map((h) => el('th', {}, h)))), body)), detail));
+    el('div.book', {}, el('div.scroll', {}, el('table.people', {}, el('thead', {}, el('tr', {}, el('th', {}, all), ['Tên', 'Nền tảng', 'Điện thoại', 'Email', 'Nhãn'].map((h) => el('th', {}, h)))), body)), detail));
 }
 
 function templatesView() {

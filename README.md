@@ -47,7 +47,7 @@ Hai chức năng tự gửi chỉ chạy khi app đang mở, tài khoản đang 
 
 **Câu mẫu.** Soạn ở mục **Câu mẫu**. Khi đang chat, bấm một câu ở khung bên phải để chèn vào ô nhập, rồi tự nhấn gửi. Với Gmail, bấm Trả lời trước.
 
-**Danh bạ.** App tự thêm người từ các hội thoại. Chọn một người để ghi số điện thoại, ghi chú, gắn nhãn, hoặc gộp các tài khoản của cùng một người. Đánh dấu nhiều người rồi bấm **Xóa** để xóa hàng loạt. Người gửi Gmail phải bấm **Lưu vào danh bạ**.
+**Danh bạ.** App tự thêm người từ các hội thoại. Chọn một người để ghi số điện thoại, email, địa chỉ, mạng xã hội khác, công việc, sinh nhật, ghi chú, gắn nhãn, hoặc gộp các tài khoản của cùng một người. Đánh dấu nhiều người rồi bấm **Xóa** để xóa hàng loạt. Người gửi Gmail phải bấm **Lưu vào danh bạ**.
 
 **Khóa app.** App hỏi mật khẩu mỗi khi mở, hỏi mã PIN sau 5 phút không dùng, và hỏi lại mật khẩu sau 8 giờ. Bấm ảnh đại diện ở góc trái để đổi các mốc này.
 

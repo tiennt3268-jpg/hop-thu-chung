@@ -72,7 +72,7 @@ th, td { padding: 0 14px; border-bottom: 1px solid var(--line); } th:first-child
 .links tr td:not(.platform):first-child { padding-left: 14px; }
 .platform { vertical-align: top; } .platform .icon { width: 28px; height: 28px; padding: 5px; margin: 14px 12px 0 0; vertical-align: middle; } .platform b { display: inline-block; margin-top: 14px; vertical-align: middle; } .platform button { margin: 14px 0 0 8px; vertical-align: middle; }
 .right { text-align: right; } .label { border-color: transparent; padding: 0 8px; margin-left: -9px; } .label:hover { border-color: var(--line); }
-.people th:nth-child(1) { width: 58px; } .people th:nth-child(n+3) { width: 150px; } .people td:first-child, .people th:first-child { padding-right: 0; } .ghost.danger { border-color: var(--danger); } tr[aria-selected=true] { background: var(--soft); }
+.people th:nth-child(1) { width: 58px; } .people th:nth-child(n+3) { width: 130px; } .people th:nth-child(5) { width: 170px; } .people td { white-space: nowrap; } .people td:first-child, .people th:first-child { padding-right: 0; } .ghost.danger { border-color: var(--danger); } tr[aria-selected=true] { background: var(--soft); }
 .who { display: flex; align-items: center; gap: 12px; width: 100%; padding: 0; text-align: left; } .who .avatar { width: 32px; height: 32px; } .icons { display: flex; gap: 4px; }
 .book { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 340px; } .detail { padding: 20px 24px; border-left: 1px solid var(--line); } .detail h2 { margin-bottom: 10px; }
 
