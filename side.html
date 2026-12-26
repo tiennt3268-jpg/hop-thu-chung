@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src data:">
+<title>Hội thoại</title>
+<link rel="stylesheet" href="style.css">
+<body class="side">
+<nav id="rail" aria-label="Điều hướng"></nav>
+<div class="inbox">
+  <div class="search"><span id="qi"></span><input id="q" type="search" placeholder="Tìm tên, nội dung, nhãn" aria-label="Tìm tên, nội dung, nhãn"></div>
+  <div class="tabs">
+    <button id="all" type="button">Tất cả</button><button id="unread" type="button">Chưa đọc</button><button id="star" type="button">Có sao</button>
+    <select id="pf" aria-label="Lọc theo tài khoản hoặc nhãn"></select>
+  </div>
+  <ul id="list"></ul>
+</div>
+<script src="icons.js"></script><script src="common.js"></script><script src="side.js"></script>
+</html>

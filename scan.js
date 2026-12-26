@@ -1,0 +1,274 @@
+// Chạy bên trong trang của từng nền tảng (isolated world) để đọc danh sách hội thoại đang hiển thị.
+// Nền tảng đổi giao diện thì sửa ở đây.
+const ROW_SELECTORS = {
+  zalo: '.conv-item',
+  facebook: 'a[href*="/messages/t/"], a[href*="/messages/e2ee/t/"]',
+  tiktok: '[data-e2e="chat-list-item"]',
+};
+
+// Trả về mốc thời gian (ms) từ nhãn như "5 phút", "2h", "Hôm qua", "10:45", "24/12"; null nếu không phải nhãn giờ.
+function parseTime(raw, now = Date.now()) {
+  const s = raw.replace(/^[·•\s]+/, '').replace(/\s*(trước|ago)$/i, '').trim().toLowerCase();
+  const MIN = 60e3, HOUR = 60 * MIN, DAY = 24 * HOUR;
+  if (/^(vừa xong|vừa mới|vài giây|just now|now)$/.test(s)) return now;
+  if (/^(hôm qua|yesterday)$/.test(s)) return now - DAY;
+  let m = s.match(/^(\d{1,3})\s*(giây|phút|giờ|ngày|tuần|tháng|năm|secs?|mins?|hrs?|hours?|days?|weeks?|months?|years?|mo|s|m|h|d|w|y)$/);
+  if (m) {
+    const u = m[2];
+    const unit = /^(giây|s|secs?)$/.test(u) ? 1e3 : /^(phút|m|mins?)$/.test(u) ? MIN : /^(giờ|h|hrs?|hours?)$/.test(u) ? HOUR
+      : /^(ngày|d|days?)$/.test(u) ? DAY : /^(tuần|w|weeks?)$/.test(u) ? 7 * DAY : /^(tháng|mo|months?)$/.test(u) ? 30 * DAY : 365 * DAY;
+    return now - m[1] * unit;
+  }
+  const d = new Date(now);
+  m = s.match(/^(\d{1,2}):(\d{2})\s*(am|pm|sa|ch)?$/);
+  if (m) {
+    let h = +m[1];
+    if (m[3]) h = (h % 12) + (/pm|ch/.test(m[3]) ? 12 : 0);
+    if (h > 23 || m[2] > 59) return null;
+    d.setHours(h, +m[2], 0, 0);
+    return d > now ? d - DAY : +d;
+  }
+  // shortcut: ngày dạng số hiểu theo kiểu Việt (ngày/tháng), đổi khi dùng giao diện tiếng Anh-Mỹ
+  m = s.match(/^(\d{1,2})[/-](\d{1,2})(?:[/-](\d{2,4}))?$/);
+  if (m) {
+    let [day, mon] = [+m[1], +m[2]];
+    if (mon > 12) [day, mon] = [mon, day];
+    if (!day || !mon || day > 31 || mon > 12) return null;
+    const t = +new Date(m[3] ? (+m[3] % 100) + 2000 : d.getFullYear(), mon - 1, day);
+    return t > now && !m[3] ? +new Date(d.getFullYear() - 1, mon - 1, day) : t;
+  }
+  // Gmail: "24 thg 12", "dec 24"
+  m = s.match(/^(\d{1,2}) (?:thg|tháng) (\d{1,2})$/);
+  const en = s.match(/^([a-z]{3}) (\d{1,2})$/);
+  if (en) m = [0, en[2], ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'].indexOf(en[1]) + 1];
+  if (m && +m[2]) {
+    const t = +new Date(d.getFullYear(), m[2] - 1, m[1]);
+    return t > now ? +new Date(d.getFullYear() - 1, m[2] - 1, m[1]) : t;
+  }
+  m = s.match(/^(?:(cn|chủ nhật|sun)|(?:t|th|thứ)\s?([2-7])|(mon|tue|wed|thu|fri|sat))$/);
+  if (m) {
+    const wd = m[1] ? 0 : m[2] ? m[2] - 1 : ['', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'].indexOf(m[3]);
+    return now - (((d.getDay() - wd + 7) % 7) || 7) * DAY;
+  }
+  return null;
+}
+
+// Các mẩu chữ (và emoji dạng ảnh) nhìn thấy được trong một dòng hội thoại.
+function tokens(row) {
+  const box = row.getBoundingClientRect(), out = [];
+  const w = document.createTreeWalker(row, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+  for (let n = w.nextNode(); n; n = w.nextNode()) {
+    let text, r, el;
+    if (n.nodeType === 3) {
+      text = n.data.trim();
+      if (!text) continue;
+      const range = document.createRange();
+      range.selectNodeContents(n);
+      r = range.getBoundingClientRect();
+      el = n.parentElement;
+      if (el.getBoundingClientRect().width <= 2) continue; // chữ chỉ dành cho trình đọc màn hình
+    } else if (n.tagName === 'IMG' && n.alt && n.clientHeight && n.clientHeight <= 24) {
+      text = n.alt; r = n.getBoundingClientRect(); el = n;
+    } else continue;
+    if (r.width < 1 || r.right <= box.left + 68) continue; // bỏ chữ nằm trong ảnh đại diện
+    out.push({ text, el, top: r.top + r.height / 2 });
+  }
+  return out;
+}
+
+const hasBackground = (el) => [el, el.parentElement].some((e) => !/^(transparent|rgba\(.*, 0\))$/.test(getComputedStyle(e).backgroundColor))
+  && el.getBoundingClientRect().width < 40;
+
+// Ảnh đại diện có thể là <img>, <image> trong SVG hoặc ảnh nền CSS.
+function pictureOf(row) {
+  const big = (e) => { const r = e.getBoundingClientRect(); return r.width > 24 && r.height > 24; };
+  const img = [...row.querySelectorAll('img')].find((i) => big(i) && (i.currentSrc || i.src));
+  if (img) return img.currentSrc || img.src;
+  const svg = [...row.querySelectorAll('image')].find(big);
+  if (svg) return svg.href.baseVal;
+  for (const e of row.querySelectorAll('div, span, i')) {
+    const url = big(e) && e.getBoundingClientRect().width < 80 && getComputedStyle(e).backgroundImage.match(/^url\("(.+)"\)$/);
+    if (url) return url[1];
+  }
+  return '';
+}
+
+function readRow(row) {
+  let toks = tokens(row);
+  const badge = toks.find((t) => /^(\d{1,3}\+?|N)$/.test(t.text) && hasBackground(t.el));
+  toks = toks.filter((t) => t !== badge && !/^[·•]$/.test(t.text));
+  if (!toks.length) return null;
+  const sameLine = (t) => Math.abs(t.top - toks[0].top) < 8;
+  const isTime = (t) => parseTime(t.text) !== null;
+  // Zalo để giờ ở dòng tên, các trang khác để ở cuối.
+  const time = toks.slice(1).filter(sameLine).findLast(isTime) || toks.slice(1).findLast(isTime);
+  const rest = toks.filter((t) => t !== time);
+  const line = rest.filter(sameLine), more = rest.filter((t) => !sameLine(t));
+  const join = (a) => a.map((t) => t.text).join(' ').replace(/\s+/g, ' ').trim();
+  const name = join(line);
+  if (!name) return null;
+  const label = (row.getAttribute('aria-label') || '') + ' ' + row.textContent + ' '
+    + [...row.querySelectorAll('[aria-label]')].map((e) => e.getAttribute('aria-label')).join(' ');
+  const unread = !!badge || !!row.querySelector('[class*="conv-action__unread"]')
+    || /unread message|tin nhắn chưa đọc/i.test(label)
+    || (more.length > 0 && +getComputedStyle(more[0].el).fontWeight >= 600);
+  const avatar = pictureOf(row);
+  const href = row.closest('a[href]')?.getAttribute('href') || row.querySelector('a[href]')?.getAttribute('href');
+  const avatarId = avatar.startsWith('http') ? new URL(avatar).pathname : '';
+  return {
+    key: href ? new URL(href, location.href).pathname : name + '|' + avatarId,
+    name, preview: join(more), time: time ? time.text.replace(/^[·•\s]+/, '') : '', ts: time ? parseTime(time.text) : null,
+    unread, avatar: /^(https|data):/.test(avatar) ? avatar : '', el: row, nameEl: line[0].el,
+  };
+}
+
+// Không có selector ổn định (Instagram, Threads): tìm nhóm khối cùng lề, cùng bề rộng, có ảnh đại diện và có nhãn giờ.
+function guessRows() {
+  const groups = new Map();
+  for (const el of document.querySelectorAll('div, a, li')) {
+    const r = el.getBoundingClientRect();
+    if (r.height < 44 || r.height > 120 || r.width < 180 || r.width > 520 || r.left > innerWidth / 2) continue;
+    if (!el.querySelector('img, canvas, svg image')) continue;
+    const id = Math.round(r.left) + ':' + Math.round(r.width);
+    const g = groups.get(id) || groups.set(id, []).get(id);
+    if (!g.some((o) => o.contains(el))) g.push(el);
+  }
+  let best = [], score = 0;
+  for (const g of groups.values()) {
+    const rows = g.map(readRow).filter(Boolean);
+    const timed = rows.filter((r) => r.ts !== null).length;
+    if (timed > score) { best = rows; score = timed; }
+  }
+  return best;
+}
+
+function findRows(platform) {
+  const sel = ROW_SELECTORS[platform];
+  const rows = sel ? [...document.querySelectorAll(sel)].filter((e) => e.getBoundingClientRect().height > 30).map(readRow).filter(Boolean) : [];
+  return rows.length ? rows : guessRows();
+}
+
+// Gmail giữ danh sách trong DOM cả khi đang đọc thư, nên không dựa vào vị trí hiển thị.
+function gmailRows() {
+  const rows = new Map();
+  for (const tr of document.querySelectorAll('tr.zA')) {
+    const key = tr.querySelector('[data-legacy-thread-id]')?.dataset.legacyThreadId;
+    if (!key) continue;
+    const text = (sel) => tr.querySelector(sel)?.textContent.trim() || '';
+    const time = text('td.xW span');
+    rows.set(key, {
+      key, name: text('.yW') || '(không rõ người gửi)', preview: [text('.bog'), text('.y2').replace(/^[\s-]+/, '')].filter(Boolean).join(' – '),
+      time, ts: parseTime(time), unread: tr.classList.contains('zE'), avatar: '',
+      email: tr.querySelector('.yW span[email]')?.getAttribute('email') || '',
+    });
+  }
+  return [...rows.values()];
+}
+
+function openMail(hash) {
+  location.hash = hash;
+  return true;
+}
+
+// Tên tài khoản đang đăng nhập; '' nếu chưa chắc chắn, để không ghi nhầm tên người đang chat.
+function whoami(platform) {
+  const inScripts = (re) => {
+    for (const s of document.scripts) {
+      const m = s.textContent.match(re);
+      if (m) return JSON.parse(`"${m[1]}"`); // tên nằm trong JSON nên có thể chứa \u1ea3
+    }
+    return '';
+  };
+  // Liên kết trang cá nhân nằm trên thanh điều hướng sát mép trái.
+  const inNav = (sel, re) => {
+    const a = [...document.querySelectorAll(sel)].find((x) => { const r = x.getBoundingClientRect(); return r.width > 0 && r.left < 40 && re.test(x.getAttribute('href')); });
+    return a ? '@' + a.getAttribute('href').match(re)[1] : '';
+  };
+  const user = {
+    gmail: () => document.title.match(/.* - (\S+@\S+) - /)?.[1],
+    facebook: () => inScripts(/"CurrentUserInitialData",\[\],\{[^{}]*?"NAME":"((?:[^"\\]|\\.)+)"/),
+    zalo: () => document.title.match(/^(?:\(\d+\+?\)\s*)?Zalo - (.+)$/)?.[1],
+    instagram: () => inNav('a[href]:has(img)', /^\/([\w.]+)\/$/),
+    threads: () => inNav('a[href]:has(svg)', /^\/@([\w.]+)\/?$/),
+    tiktok: () => document.querySelector('[data-e2e="nav-profile"]')?.closest('a')?.getAttribute('href').match(/^\/(@[\w.]+)/)?.[1],
+  }[platform]();
+  return (user || '').trim().slice(0, 80);
+}
+
+function scan(platform) {
+  if (platform === 'gmail') {
+    const main = [...document.querySelectorAll('[role="main"]')].find((e) => e.checkVisibility());
+    return { right: main ? Math.round(main.getBoundingClientRect().left) : 0, rows: gmailRows() };
+  }
+  const rows = findRows(platform);
+  return {
+    right: rows.length ? Math.round(Math.max(...rows.map((r) => r.el.getBoundingClientRect().right))) : 0,
+    rows: rows.map(({ el, nameEl, ...r }) => r),
+  };
+}
+
+// Toạ độ để bấm vào đúng một hội thoại; null nếu không chắc chắn, để không bao giờ mở nhầm người.
+function locate(platform, key, preview) {
+  let hits = findRows(platform).filter((r) => r.key === key);
+  if (hits.length > 1) hits = hits.filter((r) => r.preview === preview);
+  if (hits.length !== 1) return null;
+  const { el, nameEl } = hits[0];
+  el.scrollIntoView({ block: 'nearest' });
+  const r = nameEl.getBoundingClientRect();
+  const x = Math.round(r.left + Math.min(r.width / 2, 20)), y = Math.round(r.top + r.height / 2);
+  return el.contains(document.elementFromPoint(x, y)) ? { x, y } : null;
+}
+
+function composerBox() {
+  const boxes = [...document.querySelectorAll('[contenteditable="true"], textarea')]
+    .map((el) => ({ el, r: el.getBoundingClientRect() }))
+    .filter(({ el, r }) => r.width > 100 && r.height > 10 && r.bottom > innerHeight / 2 && r.top < innerHeight && el.checkVisibility());
+  return boxes.sort((a, b) => b.r.bottom - a.r.bottom)[0]?.el;
+}
+function focusComposer() {
+  const box = composerBox();
+  box?.focus();
+  return !!box;
+}
+
+// Dùng trước khi tự gửi: tên ở đầu khung chat có đúng người cần gửi không (here), và ô nhập đang có gì (text).
+function composer(name, listRight) {
+  const box = composerBox(), flat = (s) => s.replace(/[\u200b\ufeff]/g, '').replace(/\s+/g, ' ').trim();
+  let here = false;
+  const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let n = w.nextNode(); n && !here; n = w.nextNode()) {
+    if (flat(n.data) !== name) continue;
+    const range = document.createRange();
+    range.selectNodeContents(n);
+    const r = range.getBoundingClientRect();
+    here = r.width > 1 && r.left >= listRight && r.top >= 0 && r.top < 140 && n.parentElement.checkVisibility();
+  }
+  return { here, text: box ? flat(box.value ?? box.innerText) : null };
+}
+
+// Ô tìm kiếm của chính nền tảng; trang có nhiều ô thì lấy ô nằm thấp hơn (ô trên cùng của Facebook là tìm cả mạng).
+function focusSearch() {
+  const box = [...document.querySelectorAll('input')]
+    .map((el) => ({ el, r: el.getBoundingClientRect() }))
+    .filter(({ el, r }) => r.width > 60 && r.height > 10 && r.left < innerWidth / 2 && /tìm|search/i.test(el.placeholder + ' ' + el.getAttribute('aria-label')))
+    .sort((a, b) => b.r.top - a.r.top)[0]?.el;
+  box?.focus();
+  box?.select();
+  return !!box;
+}
+
+// Khung HTML đã che hết chữ, dùng để sửa bộ đọc khi nền tảng đổi giao diện.
+function skeleton() {
+  const mask = (s) => s.replace(/\p{L}/gu, 'x').replace(/\d/g, '0');
+  const walk = (el, depth) => {
+    const r = el.getBoundingClientRect();
+    if (!r.width || /^(SCRIPT|STYLE|PATH|LINK)$/i.test(el.tagName)) return '';
+    const at = [...el.attributes].filter((a) => /^(id|class|role|data-e2e|data-testid)$/.test(a.name)).map((a) => ` ${a.name}="${a.name === 'id' ? a.value.replace(/\d/g, '0') : a.value.slice(0, 80)}"`).join('');
+    const txt = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => mask(n.data.trim())).join('').slice(0, 40);
+    return `${' '.repeat(depth)}<${el.tagName.toLowerCase()}${at}> [${[r.left, r.top, r.width, r.height].map(Math.round)}] ${txt}\n`
+      + [...el.children].map((c) => walk(c, depth + 1)).join('');
+  };
+  return walk(document.body, 0);
+}
+
+if (typeof module !== 'undefined') module.exports = { parseTime };

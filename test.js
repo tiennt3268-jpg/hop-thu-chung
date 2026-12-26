@@ -1,0 +1,151 @@
+// npm test: thử bộ đọc trên trang giả lập bằng chính Chromium của Electron.
+const { app, BrowserWindow } = require('electron');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
+const { parseTime } = require('./scan');
+const merge = require('./merge');
+const contacts = require('./contacts');
+const account = require('./account');
+const auto = require('./auto');
+const SCAN = fs.readFileSync(path.join(__dirname, 'scan.js'), 'utf8');
+const PX = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
+
+const row = (tag, attrs, name, pre, time, bold) => `<${tag} ${attrs} onclick="document.title='${name}'" style="display:flex;width:320px;height:72px">
+  <img src="${PX}" style="width:56px;height:56px;margin-right:16px"><div><div><span>${name}</span></div>
+  <div><span style="font-weight:${bold ? 700 : 400}">${pre}</span> <span>·</span> <span>${time}</span></div></div></${tag}>`;
+const zalo = (name, pre, time, badge) => `<div class="conv-item" onclick="document.title='${name}'" style="display:flex;width:320px;height:72px">
+  <div style="width:56px;margin-right:16px">LN</div><div style="width:240px"><div style="display:flex;justify-content:space-between"><b>${name}</b><span>${time}</span></div>
+  <div style="display:flex;justify-content:space-between"><span>${pre}</span>${badge ? `<i style="background:red;color:#fff">${badge}</i>` : ''}</div></div></div>`;
+const wrap = (list) => `<body style="margin:0;display:flex;height:100vh"><div>${list}</div>
+  <main style="flex:1;display:flex;flex-direction:column;justify-content:end"><div contenteditable="true" id="c" style="height:40px"></div></main>`;
+
+async function run() {
+  const now = +new Date(2026, 11, 26, 12, 0);
+  const H = 3600e3;
+  assert.equal(parseTime('2 giờ', now), now - 2 * H);
+  assert.equal(parseTime('· 3d', now), now - 72 * H);
+  assert.equal(parseTime('10:30', now), +new Date(2026, 11, 26, 10, 30));
+  assert.equal(parseTime('23:30', now), +new Date(2026, 11, 25, 23, 30));
+  assert.equal(parseTime('24/12', now), +new Date(2026, 11, 24));
+  assert.equal(parseTime('T6', now), now - 24 * H); // 26/12/2026 là thứ Bảy
+  assert.equal(parseTime('24 thg 12', now), +new Date(2026, 11, 24));
+  assert.equal(parseTime('Dec 30', now), +new Date(2025, 11, 30));
+  for (const s of ['ok', 'mai 5 giờ nhé', '99:99', '40/40']) assert.equal(parseTime(s, now), null);
+
+  const seen = new Map(), base = { key: 'a', name: 'A', preview: 'hi', unread: false, ts: now - H };
+  merge({ id: 'zalo', platform: 'zalo' }, [base], seen, now);
+  assert.equal(merge({ id: 'zalo', platform: 'zalo' }, [{ ...base, ts: now - H + 5 }], seen, now)[0].ts, now - H);
+  const [m] = merge({ id: 'zalo', platform: 'zalo' }, [{ ...base, unread: true, ts: now }], seen, now);
+  assert.ok(m.fresh && m.ts === now);
+  assert.ok(!merge({ id: 'zalo', platform: 'zalo' }, [{ ...base, unread: true, ts: now }], seen, now)[0].fresh);
+
+  const acc = account.change({}, { name: ' Lan ', password: 'Bimat#12', pin: '2468' });
+  assert.ok(acc.name === 'Lan' && account.check(acc.pass, 'Bimat#12') && !account.check(acc.pass, 'Bimat#13') && account.check(acc.pin, '2468') && !account.check(acc.pin, ''));
+  assert.ok(!/Bimat#12|2468"/.test(JSON.stringify(acc)));
+  for (const bad of [{ name: 'A', password: '123', pin: '2468' }, { name: 'A', password: 'Bimat#12', pin: '12' }, { name: '', password: 'Bimat#12', pin: '2468' }]) assert.throws(() => account.change({}, bad));
+  for (const password of ['bimat#12', 'BIMAT#12', 'Bimat##a', 'Bimat123', 'Bm#1']) assert.throws(() => account.change(acc, { password }), password);
+  assert.throws(() => account.change(acc, { avatar: 'https://x.vn/a.jpg' }));
+  assert.throws(() => account.change(acc, { pinAfter: -1 }));
+  const kept = account.change(acc, { password: '', pin: '', pinAfter: 0, passAfter: 2 });
+  assert.ok(kept.pass === acc.pass && kept.pinAfter === 0 && kept.passAfter === 2);
+  assert.equal(account.due(acc, now, now, now + 4 * 60e3), null);
+  assert.equal(account.due(acc, now, now, now + 5 * 60e3), 'pin');
+  assert.equal(account.due(acc, now, now + 8 * H, now + 8 * H), 'password');
+  assert.equal(account.due(kept, now, now, now + H), null);
+
+  const conf = auto.clean({ ...auto.DEFAULTS, on: true, links: ['z'], text: 'Lát mình trả lời', rules: [{ words: 'giá, báo giá', text: '100k' }], when: 'hours', from: '18:00', to: '08:00' });
+  const night = +new Date(2026, 11, 26, 23, 0), msg = (preview, more) => ({ id: 'z:1', link: 'z', platform: 'zalo', preview, ...more });
+  const say = (row, sent = {}, c = conf, at = night, labels = []) => auto.reply(c, row, labels, sent, at)?.text;
+  assert.equal(say(msg('Cho mình hỏi GIÁ với')), '100k');
+  assert.equal(say(msg('giáo viên ơi')), 'Lát mình trả lời'); // không khớp một phần của từ
+  assert.equal(say(msg('hi'), {}, conf, +new Date(2026, 11, 26, 12, 0)), undefined);
+  assert.equal(say(msg('Tuấn: hi cả nhóm')), undefined);
+  assert.equal(say(msg('hi', { link: 'khac' })), undefined);
+  assert.equal(say(msg('hi'), { 'z:1|Lát mình trả lời': night - 11 * H }), undefined);
+  assert.equal(say(msg('hi'), { 'z:1|Lát mình trả lời': night - 13 * H }), 'Lát mình trả lời');
+  assert.equal(say(msg('hi'), Object.fromEntries([...Array(20).keys()].map((i) => ['x' + i, night]))), undefined);
+  assert.equal(say(msg('hi'), {}, { ...conf, label: 'Khách' }), undefined);
+  assert.equal(say(msg('hi'), {}, { ...conf, label: 'Khách' }, night, ['Khách']), 'Lát mình trả lời');
+  for (const bad of [{ links: [] }, { text: '', rules: [] }, { every: 0 }, { from: '25:00' }, { rules: [{ words: 'a', text: '' }] }]) assert.throws(() => auto.clean({ ...conf, ...bad }));
+
+  const book = [], P = (platform, person, name) => ({ platform, person, name });
+  assert.ok(contacts.absorb(book, [P('zalo', 'zalo:1', 'Lan'), P('facebook', 'facebook:2', 'Lan'), P('gmail', 'gmail:q@c.vn', 'Quảng cáo')]));
+  assert.equal(book.length, 2);
+  assert.ok(!contacts.absorb(book, [P('zalo', 'zalo:1', 'Lan')]));
+  const moves = [];
+  contacts.absorb(book, [P('zalo', 'zalo:1b', 'Lan')], (a, b) => moves.push(a, b)); // đổi ảnh đại diện, vẫn là người cũ
+  assert.deepEqual(moves, ['zalo:1', 'zalo:1b']);
+  assert.ok(book.length === 2 && book[0].accounts[0].id === 'zalo:1b');
+  contacts.absorb(book, [P('zalo', 'zalo:1b', 'Lan'), P('zalo', 'zalo:9', 'Lan')]); // hai người trùng tên cùng lúc
+  assert.equal(book.length, 3);
+  assert.ok(contacts.absorb([], [P('zalo', 'zalo-2:1b', 'Lan')]));
+  contacts.update(book, { id: book[0].id, phone: '1' });
+  contacts.update(book, { id: book[1].id, phone: '2' });
+  contacts.join(book, { id: book[0].id, other: book[1].id });
+  assert.ok(book.length === 2 && book[0].accounts.length === 2 && book[0].phone === '1' && book[0].note === '2');
+  contacts.split(book, { id: book[0].id, account: 'facebook:2' });
+  assert.equal(book.length, 3);
+  contacts.remove(book, book[0].id);
+  assert.ok(book[0].hidden && !contacts.absorb(book, [P('zalo', 'zalo:1b', 'Lan')]));
+
+  const w = new BrowserWindow({ width: 1100, height: 700, show: false });
+  const load = (html) => w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
+  const run = (call) => w.webContents.executeJavaScriptInIsolatedWorld(999, [{ code: `(() => { ${SCAN}\n return ${call}; })()` }]);
+
+  await load(wrap(zalo('Lan Nguyễn', 'Chào bạn', '5 phút', '3') + zalo('Minh', '10:30', 'Hôm qua')));
+  let r = await run('scan("zalo")');
+  assert.deepEqual(r.rows.map((x) => [x.name, x.preview, x.time, x.unread]), [['Lan Nguyễn', 'Chào bạn', '5 phút', true], ['Minh', '10:30', 'Hôm qua', false]]);
+  assert.equal(r.right, 320);
+
+  const face = (inner) => `<div class="conv-item" style="display:flex;width:320px;height:72px">${inner}<div><div>Lan</div><div>hi</div></div></div>`;
+  await load(wrap(face('<svg width="48" height="48"><image width="48" height="48" href="https://a.invalid/1.jpg"/></svg>') + face('<div style="width:48px;height:48px;background-image:url(https://a.invalid/2.jpg)"></div>')));
+  assert.deepEqual((await run('scan("zalo")')).rows.map((x) => x.avatar), ['https://a.invalid/1.jpg', 'https://a.invalid/2.jpg']);
+
+  await load(wrap(row('a', 'href="https://www.facebook.com/messages/t/11/"', 'Hoa', 'Alo', '2 giờ', true) + row('a', 'href="https://www.facebook.com/messages/e2ee/t/22/"', 'Hoa', 'Ừ', '1 ngày')));
+  r = await run('scan("facebook")');
+  assert.deepEqual(r.rows.map((x) => [x.key, x.name, x.preview, x.unread]), [['/messages/t/11/', 'Hoa', 'Alo', true], ['/messages/e2ee/t/22/', 'Hoa', 'Ừ', false]]);
+
+  // Instagram/Threads: không có selector, phải tự đoán; hai người trùng tên và trùng tin thì không được mở bừa.
+  await load(wrap(row('div', 'role="button"', 'Tuấn', 'hey', '5m', true) + row('div', 'role="button"', 'An', 'ok', '2h') + row('div', 'role="button"', 'An', 'ok', '3h')));
+  r = await run('scan("instagram")');
+  assert.deepEqual(r.rows.map((x) => [x.name, x.preview, x.time]), [['Tuấn', 'hey', '5m'], ['An', 'ok', '2h'], ['An', 'ok', '3h']]);
+  assert.equal(await run(`locate("instagram", ${JSON.stringify(r.rows[1].key)}, "ok")`), null);
+  const at = await run(`locate("instagram", ${JSON.stringify(r.rows[0].key)}, "hey")`);
+  w.webContents.sendInputEvent({ type: 'mouseDown', ...at, button: 'left', clickCount: 1 });
+  w.webContents.sendInputEvent({ type: 'mouseUp', ...at, button: 'left', clickCount: 1 });
+  await new Promise((ok) => setTimeout(ok, 300));
+  assert.equal(await w.webContents.executeJavaScript('document.title'), 'Tuấn');
+
+  await load(`<table style="display:none"><tr class="zA zE"><td class="yW"><span>Phòng Đào tạo</span></td><td><span class="bog"><span data-legacy-thread-id="19ab">Lịch thi</span></span><span class="y2"> - Kính gửi</span></td><td class="xW"><span>10:30</span></td></tr></table>`);
+  r = await run('scan("gmail")');
+  assert.deepEqual(r.rows.map((x) => [x.key, x.name, x.preview, x.time, x.unread]), [['19ab', 'Phòng Đào tạo', 'Lịch thi – Kính gửi', '10:30', true]]);
+
+  // Tên tài khoản đang đăng nhập; liên kết của người đang chat (bên phải) không được nhận nhầm.
+  const nav = (href, inner) => `<a href="/${href}/" style="position:fixed;left:8px;top:9px">${inner}</a><a href="/nguoi.khac/" style="position:fixed;left:600px;top:9px">${inner}</a>`;
+  for (const [p, html, want] of [
+    ['gmail', '<title>Về a@b.vn - Hộp thư đến (3) - lan@gmail.com - Gmail</title>', 'lan@gmail.com'],
+    ['zalo', '<title>(2) Zalo - Lan Nguyễn</title>', 'Lan Nguyễn'], ['zalo', '<title>Đăng nhập tài khoản Zalo</title>', ''],
+    ['facebook', '<script type="application/json">["CurrentUserInitialData",[],{"USER_ID":"1","NAME":"Lan Nguy\\u1ec5n"},1]</script>', 'Lan Nguyễn'],
+    ['facebook', '<script type="application/json">["CurrentUserInitialData",[],{"USER_ID":"0","NAME":""},1]</script>', ''],
+    ['instagram', nav('lan.ng', `<img src="${PX}" width="24" height="24">`), '@lan.ng'], ['threads', nav('@lan.ng', '<svg width="24" height="24"></svg>'), '@lan.ng'],
+    ['tiktok', '<a data-e2e="nav-profile" href="/@lan.ng?lang=vi">Hồ sơ</a>', '@lan.ng'],
+  ]) {
+    await load(html);
+    assert.equal(await run(`whoami("${p}")`), want, p);
+  }
+
+  await load(wrap(''));
+  assert.ok(await run('focusComposer()'));
+  await w.webContents.insertText('Chào bạn, "mẫu" 😀');
+  assert.equal(await w.webContents.executeJavaScript('c.textContent'), 'Chào bạn, "mẫu" 😀');
+  // Trước khi tự gửi: tên phải nằm ở đầu khung chat, tên trong danh sách bên trái không tính.
+  await load(`<body style="margin:0;height:100vh"><b style="position:fixed;left:20px;top:20px">Minh</b><b style="position:fixed;left:400px;top:20px">Lan Nguyễn</b><div contenteditable="true" style="position:fixed;left:360px;bottom:0;width:500px;height:40px">nháp</div><input placeholder="Tìm kiếm" style="position:fixed;left:20px;top:60px;width:200px;height:30px">`);
+  assert.deepEqual(await run('composer("Lan Nguyễn", 320)'), { here: true, text: 'nháp' });
+  assert.equal((await run('composer("Minh", 320)')).here, false);
+  assert.ok(await run('focusSearch()'));
+  await load(wrap(''));
+  assert.ok(!(await run('skeleton()')).includes('mẫu'));
+  console.log('OK');
+}
+app.whenReady().then(run).then(() => app.exit(0), (e) => { console.error(e); app.exit(1); });

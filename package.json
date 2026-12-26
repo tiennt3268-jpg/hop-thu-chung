@@ -1,0 +1,47 @@
+{
+  "name": "hop-thu-chung",
+  "productName": "Hộp Thư Chung",
+  "version": "1.1.0",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "electron test.js",
+    "build:mac": "npx --yes electron-builder@26 --publish never --mac dmg --arm64",
+    "build:win64": "npx --yes electron-builder@26 --publish never --win nsis --x64",
+    "build:win32": "npx --yes electron-builder@26 --publish never --win nsis --ia32 -c.electronVersion=43.10.1"
+  },
+  "devDependencies": {
+    "electron": "45.8.2"
+  },
+  "description": "Gom tin nhắn Messenger, Zalo, Instagram, Threads, TikTok và Gmail vào một màn hình",
+  "author": "Tien Ngo",
+  "build": {
+    "appId": "local.hopthuchung",
+    "productName": "Hộp Thư Chung",
+    "files": [
+      "*.js",
+      "*.html",
+      "*.css",
+      "assets/**",
+      "!test.js",
+      "!assets/logo-app.icns"
+    ],
+    "mac": {
+      "icon": "assets/logo-app.icns",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "category": "public.app-category.social-networking",
+      "artifactName": "HopThuChung-${version}-mac-chip-M.dmg"
+    },
+    "win": {
+      "icon": "assets/logo-app.png",
+      "executableName": "HopThuChung",
+      "artifactName": "HopThuChung-${version}-windows-${arch}.exe"
+    },
+    "nsis": {
+      "shortcutName": "Hộp Thư Chung",
+      "buildUniversalInstaller": false
+    }
+  }
+}

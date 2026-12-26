@@ -1,0 +1,84 @@
+# Hộp Thư Chung
+
+<img src="assets/logo-app.png" width="120" alt="Logo Hộp Thư Chung">
+
+Đọc và trả lời tin nhắn Messenger, Zalo, Instagram, Threads, TikTok và Gmail trên một màn hình. Dùng cho mục đích cá nhân.
+
+## Cài đặt
+
+Vào mục **Releases** của trang này, tải file hợp với máy của bạn:
+
+| Máy | File |
+|---|---|
+| MacBook chip M (M1 trở lên) | `HopThuChung-…-mac-chip-M.dmg` |
+| Windows 64-bit (đa số máy hiện nay) | `HopThuChung-…-windows-x64.exe` |
+| Windows 32-bit | `HopThuChung-…-windows-ia32.exe` |
+
+Không rõ Windows của bạn là loại nào: vào **Settings > System > About**, xem dòng **System type**. App cần Windows 10 trở lên.
+
+**Mac**
+1. Mở file `.dmg`, kéo **Hộp Thư Chung** vào thư mục **Applications**.
+2. Mở app. Lần đầu macOS sẽ chặn vì app chưa đăng ký với Apple.
+3. Vào **System Settings > Privacy & Security**, kéo xuống dưới, bấm **Open Anyway**.
+
+**Windows**
+1. Mở file `.exe`, app tự cài và tạo lối tắt.
+2. Nếu hiện **Windows protected your PC**, bấm **More info > Run anyway**. Lý do là app chưa mua chữ ký số.
+
+Chỉ bỏ qua các cảnh báo này với file tải từ đúng trang này.
+
+## Sử dụng
+
+**Đăng ký.** Nhập tên, mật khẩu và mã PIN, có thể chọn thêm ảnh đại diện. Mật khẩu cần ít nhất 8 ký tự, có chữ hoa, chữ thường, số và ký tự đặc biệt.
+
+**Kết nối mạng xã hội.** Ở màn hình **Kết nối**, bấm **Kết nối** trên nền tảng bạn muốn rồi đăng nhập như trên trình duyệt. App tự quay về khi đọc được danh sách chat. Bấm **Thêm** cạnh tên nền tảng để kết nối tài khoản thứ hai, thứ ba. Cột **Tài khoản** hiện tên người dùng đang đăng nhập, cột **Tên gọi** để bạn tự đặt, ví dụ "Zalo công việc".
+
+**Nhắn tin.** Mục **Tin nhắn** gom mọi hội thoại, mới nhất ở trên. Bấm vào một người rồi nhắn ở khung giữa. Sticker và ảnh dùng được những gì bản web của nền tảng hỗ trợ.
+
+**Ghim, sao, chưa đọc, nhãn.** Bấm chuột phải vào một hội thoại, hoặc dùng các nút ở khung bên phải. Tạo và xóa nhãn ở khung bên phải. Các dấu này chỉ nằm trong app, không đồng bộ lên nền tảng.
+
+**Tìm kiếm.** Ô tìm kiếm tìm theo tên, nhãn và tin mới nhất của mỗi hội thoại. Muốn tìm trong tin nhắn cũ, bấm một tài khoản ở cuối kết quả, app sẽ điền từ khóa vào ô tìm kiếm của chính nền tảng đó.
+
+**Hẹn giờ gửi.** Mở hội thoại, nhập nội dung và giờ ở mục **Hẹn giờ gửi** bên phải. Xem, hủy hoặc gửi lại ở mục **Tự động**. Tin trễ quá 10 phút sẽ không tự gửi mà báo "Bị lỡ" để bạn quyết định.
+
+**Trả lời tự động.** Vào mục **Tự động**, chọn tài khoản, khung giờ, câu trả lời chung hoặc câu trả lời theo từ khóa. App không tự trả lời trong nhóm và Gmail, tối đa 20 tin mỗi giờ, và giữ tin đó ở trạng thái chưa đọc để bạn xem lại.
+
+Hai chức năng tự gửi chỉ chạy khi app đang mở, tài khoản đang mở và máy không ngủ. Nền tảng có thể hạn chế hoặc khóa tài khoản gửi tin tự động, nên hãy dùng vừa phải.
+
+**Câu mẫu.** Soạn ở mục **Câu mẫu**. Khi đang chat, bấm một câu ở khung bên phải để chèn vào ô nhập, rồi tự nhấn gửi. Với Gmail, bấm Trả lời trước.
+
+**Danh bạ.** App tự thêm người từ các hội thoại. Chọn một người để ghi số điện thoại, ghi chú, gắn nhãn, hoặc gộp các tài khoản của cùng một người. Người gửi Gmail phải bấm **Lưu vào danh bạ**.
+
+**Khóa app.** App hỏi mật khẩu mỗi khi mở, hỏi mã PIN sau 5 phút không dùng, và hỏi lại mật khẩu sau 8 giờ. Bấm ảnh đại diện ở góc trái để đổi các mốc này.
+
+## Bảo mật và dữ liệu
+
+- App không có máy chủ. Tài khoản, danh bạ, câu mẫu và phiên đăng nhập chỉ nằm trên máy bạn:
+  - Mac: `~/Library/Application Support/Hộp Thư Chung`
+  - Windows: `%APPDATA%\Hộp Thư Chung`
+- Mật khẩu và mã PIN chỉ khóa màn hình app, không mã hóa các file trên. Nên bật FileVault (Mac) hoặc BitLocker (Windows).
+- Quên mật khẩu: thoát app, xóa file `account.json` trong thư mục dữ liệu rồi đăng ký lại. Danh bạ, câu mẫu và tài khoản đã kết nối vẫn còn.
+
+## Lỗi thường gặp
+
+- **Đã đăng nhập mà vẫn báo "Cần đăng nhập".** Bấm **Đăng nhập** để mở trang đó, chờ vài giây. Nếu không được, vào menu **Công cụ > Lưu cấu trúc trang để sửa lỗi**. File lưu ra đã che chữ hiển thị trên trang.
+- **Google không cho đăng nhập Gmail.** Google có thể chặn đăng nhập trong app dạng này.
+- **Threads không có tin nhắn.** Tài khoản của bạn có thể chưa được mở tin nhắn trên web.
+- **Zalo trên máy tính bị đăng xuất.** Zalo có thể không cho dùng cùng lúc bản máy tính và bản web.
+
+## Dành cho người phát triển
+
+```
+npm install
+npm start            # chạy từ mã nguồn
+npm test
+npm run build:mac    # hoặc build:win64, build:win32; kết quả nằm trong dist/
+```
+
+Bản Windows 32-bit dùng Electron 43 vì các bản mới hơn không còn hỗ trợ 32-bit.
+
+- `main.js`: cửa sổ, kết nối, thông báo, khóa. `scan.js`: đọc danh sách chat trên từng trang, sửa ở đây khi nền tảng đổi giao diện.
+- `merge.js`: trộn và sắp xếp. `account.js`, `password.js`: mật khẩu và mã PIN. `contacts.js`: danh bạ. `auto.js`: khi nào thì tự trả lời.
+- `side.*`: thanh bên và danh sách chat. `app.*`: các màn hình còn lại. `style.css`: màu và font.
+
+Màu và font lấy từ bộ nhận diện UEH. App này là dự án cá nhân, không phải sản phẩm của UEH.
