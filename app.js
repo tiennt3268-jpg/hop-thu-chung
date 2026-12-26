@@ -1,4 +1,4 @@
-let state, drawn = {}, picks = null, known = new Set(), contactId = '', ticked = new Set(), query = '', contactFilter = '', mergeQuery = '', mergeLink = '', mergeFor = '';
+let state, drawn = {}, picks = null, known = new Set(), contactId = '', ticked = new Set(), query = '', contactFilter = '', mergeQuery = '', mergeLink = '', mergeFor = '', picking = ''; // picking: hội thoại đang mở danh sách câu mẫu
 
 // Chỉ vẽ lại một vùng khi dữ liệu của vùng đó đổi, để không mất chữ đang gõ.
 function draw(node, deps, build) {
@@ -150,14 +150,14 @@ function homeView() {
   const cells = (l) => {
     const box = el('input', { type: 'checkbox', checked: picks.has(l.id), 'aria-label': 'Mở ' + l.label, onchange: () => { picks[box.checked ? 'add' : 'delete'](l.id); sync(); } });
     const label = el('input.label', { value: l.custom, maxLength: 40, placeholder: 'Đặt tên', 'aria-label': 'Tên gọi của ' + l.label, onchange: () => api.renameLink({ id: l.id, label: label.value }) });
-    return [el('td', {}, box), el('td', {}, l.user ? el('b', { title: l.user }, l.user) : el('span.dim', {}, l.ok ? 'Chưa đọc được tên' : 'Chưa đăng nhập')), el('td', {}, label), el('td.dim', {}, l.ok ? 'Đã kết nối' : l.on ? 'Cần đăng nhập' : 'Chưa mở'), el('td', {}, l.ok ? String(unreadOf(l.id)) : ''),
+    return [el('td', {}, box), el('td', {}, l.user ? el('b', { title: l.user }, l.user) : el('span.dim', {}, l.ok ? 'Chưa đọc được tên' : 'Chưa đăng nhập')), el('td', {}, label), el('td', {}, el('span.status' + (l.ok ? '.ok' : l.on ? '.todo' : ''), {}, l.ok ? 'Đã kết nối' : l.on ? 'Cần đăng nhập' : 'Chưa mở')), el('td' + (unreadOf(l.id) ? '' : '.dim'), {}, l.ok ? String(unreadOf(l.id)) : ''),
       el('td.right', {}, l.on && btn(l.ok ? 'Trang gốc' : 'Đăng nhập', () => api.page(l.id), l.ok ? '.link' : '.primary'), btn('Ngắt', () => api.disconnect(l.id), '.link.danger'))];
   };
   const body = Object.entries(LABELS).flatMap(([p, name]) => {
     const mine = links.filter((l) => l.platform === p);
-    const head = el('td.platform', { rowSpan: mine.length || 1 }, icon(p), el('b', {}, name));
+    const cell = el('div', {}, icon(p), el('b', {}, name)), head = el('td.platform', { rowSpan: mine.length || 1 }, cell);
     if (!mine.length) return [el('tr', {}, head, el('td'), el('td.dim', { colSpan: 4 }, 'Chưa có tài khoản'), el('td.right', {}, btn('Kết nối', () => api.addLink(p), '.ghost')))];
-    head.append(btn('Thêm', () => api.addLink(p), '.link'));
+    cell.append(btn('Thêm', () => api.addLink(p), '.link'));
     return mine.map((l, i) => el('tr', {}, !i && head, cells(l)));
   });
   sync();
@@ -168,20 +168,22 @@ function homeView() {
 
 function overviewView() {
   const { links, rows } = state;
-  const bars = links.filter((l) => l.ok).map((l) => [l.label, unreadOf(l.id)]).sort((x, y) => y[1] - x[1]);
-  const waiting = rows.filter((r) => r.unread && r.ts).sort((x, y) => x.ts - y.ts).slice(0, 8);
+  const bars = links.filter((l) => l.ok).map((l) => [l.label, unreadOf(l.id), l.platform]).sort((x, y) => y[1] - x[1]);
+  const all = rows.filter((r) => r.unread).sort((x, y) => x.ts - y.ts), waiting = all.slice(0, 8);
+  const planned = state.schedule.filter((s) => s.status === 'wait').length;
   const kpi = (label, value) => el('div.kpi', {}, el('span', {}, label), el('b', {}, String(value)));
-  return el('div.sheet', {}, title('Tổng quan', 'Ai đang chờ bạn trả lời?'),
-    el('div.kpis', {}, kpi('Chưa đọc', unreadOf()), kpi('Hội thoại', rows.length), kpi('Liên hệ', live().length)),
+  return el('div.sheet', {}, title('Tổng quan', 'Người chờ lâu nhất nằm trên cùng'),
+    el('div.kpis', {}, kpi('Chưa đọc', unreadOf()), kpi('Có sao', rows.filter((r) => r.star).length), kpi('Tin hẹn giờ', planned)),
     el('div.cols', {},
-      el('section', {}, el('h2', {}, 'Đang chờ trả lời'), waiting.length ? waiting.map((r) => el('button.wait', { type: 'button', onclick: () => api.open(r.id) }, icon(r.platform), el('span', {}, r.name), el('small', {}, r.time))) : el('p', {}, 'Không có tin chưa đọc.')),
-      el('section', {}, el('h2', {}, 'Chưa đọc theo tài khoản'), bars.length ? bars.map(([name, n]) => el('div.bar', {}, el('span', {}, name), el('meter', { max: bars[0][1] || 1, value: n, 'aria-label': name }), el('b', {}, String(n)))) : el('p', {}, 'Chưa có tài khoản nào kết nối.'))));
+      el('section', {}, el('h2', {}, 'Đang chờ trả lời'), waiting.length ? [waiting.map((r) => el('button.wait', { type: 'button', onclick: () => api.open(r.id) }, avatar(r.name, r.avatar, r.faces), el('span', {}, el('b', {}, r.name), el('small', {}, r.preview)), el('small', {}, r.time), icon(r.platform))), all.length > waiting.length && el('p.rest', {}, `Còn ${all.length - waiting.length} hội thoại chưa đọc nữa ở mục Tin nhắn.`)] : el('p', {}, 'Không có tin chưa đọc.')),
+      el('section', {}, el('h2', {}, 'Chưa đọc theo tài khoản'), bars.length ? bars.map(([name, n, p]) => el('div.bar', {}, icon(p), el('span', { title: name }, name), el('meter', { max: bars[0][1] || 1, value: n, 'aria-label': name }), el('b', {}, String(n)))) : el('p', {}, 'Chưa có tài khoản nào kết nối.'))));
 }
 
 const ownLabel = (a) => state.links.find((l) => l.id === a.id.split(':')[0])?.label || LABELS[a.platform];
 
 // Nhãn gắn theo hội thoại; ở danh bạ thì gắn cho mọi hội thoại của người đó.
 const labelsOf = (c) => [...new Set(c.accounts.flatMap((a) => rowOf(a.id)?.labels || []))];
+const faceOf = (c) => avatar(c.name, c.accounts.map((a) => rowOf(a.id)?.avatar).find(Boolean), c.accounts.map((a) => rowOf(a.id)?.faces).find((f) => f?.length));
 const tagChip = (l) => el('span.tag', {}, el('i.sq.c' + state.labels.indexOf(l) % 6), l);
 function labelPicker(ids) {
   const has = (id, l) => state.rows.find((r) => r.id === id)?.labels.includes(l);
@@ -189,7 +191,7 @@ function labelPicker(ids) {
   return el('div.labels', {}, state.labels.map((l) => {
     const all = ids.every((id) => has(id, l));
     return el('div', {}, el('label', {}, el('input', { type: 'checkbox', checked: all, onchange: () => ids.filter((id) => !!has(id, l) === all).forEach((id) => api.mark({ id, label: l })) }), tagChip(l)),
-      btn('Xóa', () => api.removeLabel(l), '.link.danger'));
+      el('button', { type: 'button', title: 'Xóa nhãn ' + l, 'aria-label': 'Xóa nhãn ' + l, onclick: () => confirm(`Xóa nhãn "${l}" khỏi mọi hội thoại?`) && api.removeLabel(l) }, '×'));
   }), el('form', { onsubmit: (e) => { e.preventDefault(); api.addLabel(add.value); } }, add, el('button.link', { type: 'submit' }, 'Thêm')));
 }
 
@@ -207,6 +209,12 @@ function contactForm(c, inContacts) {
       c.accounts.length > 1 && btn('Tách', () => api.splitContact({ id: c.id, account: a.id }), '.link'))),
     !c.accounts.length && el('p.dim', {}, 'Chưa gắn với nền tảng nào. Gộp với một liên hệ có sẵn để nhắn từ đây.'),
     live().length > 1 && btn('Gộp với liên hệ khác…', () => api.pickMerge(c.id), '.ghost.wide'));
+}
+
+function waitingView() {
+  const { platform, name } = state.waiting;
+  return el('div.loading', { role: 'status' }, el('img', { src: 'assets/logo-app.svg', alt: '' }), el('i.run'),
+    el('p', {}, name ? `Đang mở ${name}` : `Đang tải ${LABELS[platform]}`), btn('Hiện trang gốc', () => api.showPage(), '.link.slow'));
 }
 
 function ghostView() {
@@ -236,7 +244,7 @@ function mergeView() {
     const list = live().filter((o) => o !== c && (!mergeLink || o.accounts.some((a) => linkOf(a) === mergeLink)) && fold([o.name, o.phone, o.email, ...o.accounts.map((a) => a.name)].filter(Boolean).join('\n')).includes(q))
       .sort((a, b) => same(b) - same(a) || a.name.localeCompare(b.name, 'vi')); // người trùng tên lên đầu
     body.replaceChildren(...list.map((o) => el('tr', {},
-      el('td', {}, el('div.who', {}, avatar(o.name, o.accounts.map((a) => rowOf(a.id)?.avatar).find(Boolean), o.accounts.map((a) => rowOf(a.id)?.faces).find((f) => f?.length)), el('span.name', { title: o.name }, o.name), same(o) && el('small', {}, 'Trùng tên'))),
+      el('td', {}, el('div.who', {}, faceOf(o), el('span.name', { title: o.name }, o.name), same(o) && el('small', {}, 'Trùng tên'))),
       lines(o, (a) => [icon(a.platform), LABELS[a.platform]]), lines(o, mine), el('td', {}, o.phone), el('td', { title: o.email }, o.email),
       el('td.right', {}, btn('Gộp', () => { if (confirm(`Gộp "${o.name}" vào "${c.name}"? Hai bên sẽ thành một liên hệ.`)) api.endMerge(o.id); }, '.ghost')))));
     if (!list.length) body.append(el('tr', {}, el('td.dim', { colSpan: 6 }, 'Không có liên hệ phù hợp.')));
@@ -264,7 +272,7 @@ function contactsView() {
   };
   const show = () => {
     const c = live().find((x) => x.id === contactId);
-    detail.replaceChildren(...(c ? [el('h2', {}, c.name), contactForm(c, true), btn('Xóa khỏi danh bạ', () => { if (confirm(`Xóa ${c.name} khỏi danh bạ?`)) api.removeContact(c.id); }, '.link.danger')] : [el('p.dim', {}, 'Chọn một liên hệ để xem và sửa.')]));
+    detail.replaceChildren(...(c ? [el('div.hero', {}, faceOf(c), el('div', {}, el('b', {}, c.name), el('small', {}, [...new Set(c.accounts.map(ownLabel))].join(', ') || 'Thêm tay'))), contactForm(c, true), btn('Xóa khỏi danh bạ', () => { if (confirm(`Xóa ${c.name} khỏi danh bạ?`)) api.removeContact(c.id); }, '.link.danger')] : [el('p.dim', {}, 'Chọn một liên hệ để xem và sửa.')]));
   };
   const fill = () => {
     const q = fold(query);
@@ -276,26 +284,51 @@ function contactsView() {
     const tick = (c) => { const b = el('input', { type: 'checkbox', checked: ticked.has(c.id), 'aria-label': 'Chọn ' + c.name, onchange: () => { ticked[b.checked ? 'add' : 'delete'](c.id); count(); } }); return b; };
     body.replaceChildren(...list.map((c) => el('tr', { 'aria-selected': String(c.id === contactId) },
       el('td', {}, tick(c)),
-      el('td', {}, el('button.who', { type: 'button', onclick: () => { contactId = c.id; fill(); show(); } }, avatar(c.name, c.accounts.map((a) => rowOf(a.id)?.avatar).find(Boolean), c.accounts.map((a) => rowOf(a.id)?.faces).find((f) => f?.length)), c.name)),
-      el('td', {}, el('span.icons', { title: c.accounts.map(ownLabel).join(', ') }, [...new Set(c.accounts.map((a) => a.platform))].map(icon), el('small', {}, c.accounts.map((a) => via(state.links, a.id)).filter(Boolean).join(', ')))),
-      el('td', {}, c.phone), el('td', { title: c.email }, c.email), el('td', {}, labelsOf(c).map(tagChip)))));
-    if (!list.length) body.append(el('tr', {}, el('td.dim', { colSpan: 6 }, live().length ? 'Không có liên hệ phù hợp.' : 'Danh bạ tự thêm người khi app đọc được hội thoại.')));
+      el('td', {}, el('button.who', { type: 'button', onclick: () => { contactId = c.id; fill(); show(); } }, faceOf(c), el('span.name', { title: c.name }, c.name))),
+      el('td', {}, el('span.icons', { title: c.accounts.map(ownLabel).join(', ') }, [...new Set(c.accounts.map((a) => a.platform))].map(icon), el('small', {}, [...new Set(c.accounts.map((a) => state.links.find((l) => l.id === a.id.split(':')[0])?.short || 'Đã ngắt kết nối'))].join(', ') || 'Thêm tay'))),
+      el('td', { title: [c.phone, c.email].filter(Boolean).join(' · ') }, c.phone && el('div.name', {}, c.phone), c.email && el('small.name', {}, c.email)), el('td', {}, labelsOf(c).map(tagChip)))));
+    if (!list.length) body.append(el('tr', {}, el('td.dim', { colSpan: 5 }, live().length ? 'Không có liên hệ phù hợp.' : 'Danh bạ tự thêm người khi app đọc được hội thoại.')));
   };
   fill(); show();
   if (typing) setTimeout(() => search.focus());
   return el('div.sheet', {},
     title('Danh bạ', `${live().length} liên hệ`, bulk, search, sel, btn('Thêm liên hệ', async () => { contactId = await api.newContact(); drawn.view = ''; render(); }, '.primary')),
-    el('div.book', {}, el('div.scroll', {}, el('table.people', {}, el('thead', {}, el('tr', {}, el('th', {}, all), ['Tên', 'Nền tảng', 'Điện thoại', 'Email', 'Nhãn'].map((h) => el('th', {}, h)))), body)), detail));
+    el('div.book', {}, el('div.scroll', {}, el('table.people', {}, el('thead', {}, el('tr', {}, el('th', {}, all), ['Tên', 'Tài khoản của bạn', 'Liên lạc', 'Nhãn'].map((h) => el('th', {}, h)))), body)), detail));
 }
 
+const findTemplates = (q) => state.templates.filter((t) => fold(t.title + '\n' + t.text).includes(fold(q.trim())));
+
 function templatesView() {
-  const add = el('textarea', { required: true, placeholder: 'Nhập câu mẫu mới', 'aria-label': 'Câu mẫu mới' });
-  return el('div.sheet', {}, title('Câu mẫu', 'Khi chat, bấm một câu ở khung bên phải để chèn'),
-    el('form.addtpl', { onsubmit: (e) => { e.preventDefault(); if (add.value.trim()) api.saveTemplates([...state.templates, add.value.trim()]); } }, add, el('button.primary', { type: 'submit' }, 'Thêm')),
-    state.templates.map((t, i) => {
-      const box = el('textarea', { value: t, 'aria-label': `Câu mẫu ${i + 1}`, onchange: () => { if (box.value.trim()) api.saveTemplates(state.templates.map((o, j) => (j === i ? box.value.trim() : o))); else box.value = t; } });
-      return el('div.tpl', {}, box, btn('Xóa', () => api.saveTemplates(state.templates.filter((_, j) => j !== i)), '.link.danger'));
+  const title1 = el('input', { maxLength: 60, placeholder: 'Tiêu đề', 'aria-label': 'Tiêu đề câu mẫu mới' }), add = el('textarea', { required: true, placeholder: 'Nội dung câu mẫu mới', 'aria-label': 'Nội dung câu mẫu mới' });
+  const list = el('div'), search = el('input', { type: 'search', placeholder: 'Tìm câu mẫu', 'aria-label': 'Tìm câu mẫu', oninput: () => fill() });
+  const fill = () => {
+    const found = findTemplates(search.value);
+    list.replaceChildren(...found.map((t) => {
+      const save = (patch) => api.saveTemplates(state.templates.map((o) => (o === t ? { ...t, ...patch } : o)));
+      const name = el('input', { value: t.title, maxLength: 60, 'aria-label': 'Tiêu đề', onchange: () => save({ title: name.value }) });
+      const box = el('textarea', { value: t.text, 'aria-label': 'Nội dung của ' + t.title, onchange: () => { if (box.value.trim()) save({ text: box.value }); else box.value = t.text; } });
+      return el('div.tpl', {}, name, box, btn('Xóa', () => confirm(`Xóa câu mẫu "${t.title}"?`) && api.saveTemplates(state.templates.filter((o) => o !== t)), '.link.danger'));
     }));
+    if (!found.length) list.append(el('p.empty', {}, state.templates.length ? 'Không có câu mẫu phù hợp.' : 'Chưa có câu mẫu nào.'));
+  };
+  fill();
+  return el('div.sheet', {}, title('Câu mẫu', 'Khi chat, bấm Chèn câu mẫu ở khung bên phải để chèn', search),
+    el('form.addtpl', { onsubmit: (e) => { e.preventDefault(); if (add.value.trim()) api.saveTemplates([...state.templates, { title: title1.value, text: add.value }]); } }, title1, add, el('button.primary', { type: 'submit' }, 'Thêm')), list);
+}
+
+// Danh sách câu mẫu trong khung bên phải, vì khung chat ở giữa là trang của nền tảng nên app không vẽ đè lên được.
+function templatePicker() {
+  const list = el('div.tpls'), use = (t) => { picking = ''; api.insert(t.text); render(); };
+  const search = el('input', { type: 'search', placeholder: 'Tìm tiêu đề hoặc nội dung', 'aria-label': 'Tìm câu mẫu', oninput: () => fill(),
+    onkeydown: (e) => { const [first] = findTemplates(search.value); if (e.key === 'Enter' && !e.isComposing && first) use(first); } });
+  const fill = () => {
+    const found = findTemplates(search.value);
+    list.replaceChildren(...found.map((t) => el('button', { type: 'button', title: t.text, onclick: () => use(t) }, el('b', {}, t.title), el('span', {}, t.text))));
+    if (!found.length) list.append(el('p.dim', {}, state.templates.length ? 'Không có câu mẫu phù hợp.' : 'Chưa có câu mẫu nào.'));
+  };
+  fill();
+  setTimeout(() => search.focus());
+  return [el('div.tplhead', {}, el('h2', {}, 'Câu mẫu'), btn('Sửa', () => api.section('templates'), '.link'), btn('Đóng', () => { picking = ''; render(); }, '.link')), el('div.tplfind', {}, search), list];
 }
 
 function accountView() {
@@ -388,8 +421,7 @@ function panelView(row) {
   const act = (on, yes, no, patch, disabled) => el('button', { type: 'button', disabled: !!disabled, 'aria-pressed': String(on), onclick: () => api.mark({ id: row.id, ...patch }) }, on ? yes : no);
   return [el('div.hero', {}, avatar(row.name, row.avatar, row.faces), el('div', {}, el('b', {}, c?.name || row.name), el('small', {}, state.links.find((l) => l.id === row.link)?.label))),
     el('div.acts', {}, act(row.pin, 'Bỏ ghim', 'Ghim', { pin: !row.pin }), act(row.star, 'Bỏ sao', 'Gắn sao', { star: !row.star }), act(row.marked, 'Bỏ chưa đọc', 'Chưa đọc', { unread: !row.marked }, row.unread && !row.marked)),
-    el('div.quickhead', {}, el('h3', {}, 'Trả lời bằng câu mẫu'), btn('Sửa', () => api.section('templates'), '.link')),
-    el('div.quick', {}, state.templates.length ? state.templates.map((t) => el('button', { type: 'button', title: 'Chèn vào ô nhập: ' + t, onclick: () => api.insert(t) }, icon('plus'), el('span', {}, t))) : el('p.dim', {}, 'Chưa có câu mẫu. Bấm Sửa để thêm.')),
+    el('div.quick', {}, btn('Chèn câu mẫu', () => { picking = row.id; render(); }, '.primary')),
     el('h3', {}, 'Nhãn'), labelPicker([row.id]),
     el('h3', {}, 'Hẹn giờ gửi'), scheduleForm(row),
     el('h3', {}, 'Liên hệ'),
@@ -410,8 +442,9 @@ function render() {
     return;
   }
   const shape = s.contacts.map((c) => [c.id, c.hidden, c.accounts]);
-  if (s.section === 'home') draw($('view'), ['home', s.links, s.rows, s.name, live().length], homeView);
-  else if (s.section === 'overview') draw($('view'), ['overview', s.links, s.rows, live().length], overviewView);
+  if (s.section === 'page' && s.waiting) draw($('view'), ['waiting', s.waiting], waitingView);
+  else if (s.section === 'home') draw($('view'), ['home', s.links, s.rows, s.name, live().length], homeView);
+  else if (s.section === 'overview') draw($('view'), ['overview', s.links, s.rows, s.schedule], overviewView);
   else if (s.section === 'contacts') draw($('view'), ['contacts', shape, s.labels, s.rows.map((r) => r.labels.length && [r.id, r.labels]), s.rows.filter((r) => r.avatar || r.faces?.length).length], contactsView);
   else if (s.section === 'merge') draw($('view'), ['merge', s.merge, shape, s.links.map((l) => [l.id, l.label])], mergeView);
   else if (s.section === 'code') draw($('view'), ['code', s.code], codeView);
@@ -421,11 +454,14 @@ function render() {
     draw($('jobs'), s.schedule, scheduleList);
     draw($('autobox'), [s.auto, s.labels, s.links.map((l) => [l.id, l.label])], autoForm);
   } else if (s.section === 'account') draw($('view'), ['account', s.name, s.username, s.email, s.phone, s.birthday, s.address, s.work, s.avatar, s.avatarAuto, s.pinAfter, s.passAfter], accountView);
+  else if (s.waiting) draw($('view'), ['waiting', s.waiting], waitingView);
   else if (s.ghost) draw($('view'), ['ghost', s.active.id, s.ghost], ghostView);
   else draw($('view'), ['chat'], () => el('div.blank', {}, icon('chat'), el('h1', {}, 'Chọn một hội thoại'), el('p', {}, 'Tin nhắn từ mọi nền tảng nằm ở danh sách bên trái.')));
   const row = withPanel && s.active && s.rows.find((r) => r.id === s.active.id);
   if (!withPanel || !s.active) draw($('panel'), ['none'], () => withPanel && el('p.dim', {}, 'Thông tin liên hệ và câu mẫu sẽ hiện ở đây.'));
-  else if (row) draw($('panel'), [row.id, row.name, shape, s.templates, s.links, s.labels, row.labels, row.pin, row.star, row.marked, row.unread, s.schedule], () => panelView(row));
+  else if (row && picking === row.id) draw($('panel'), ['templates', row.id, s.templates], templatePicker);
+  else if (row) draw($('panel'), [row.id, row.name, shape, s.links, s.labels, row.labels, row.pin, row.star, row.marked, row.unread, s.schedule], () => panelView(row));
 }
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && picking) { picking = ''; render(); } });
 api.onState((s) => { state = s; render(); });
 api.refresh();

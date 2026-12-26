@@ -49,7 +49,7 @@ Chỉ bỏ qua các cảnh báo này với file tải từ đúng trang này.
 
 Hai chức năng tự gửi chỉ chạy khi app đang mở, tài khoản đang mở và máy không ngủ. Nền tảng có thể hạn chế hoặc khóa tài khoản gửi tin tự động, nên hãy dùng vừa phải.
 
-**Câu mẫu.** Soạn ở mục **Câu mẫu**. Khi đang chat, bấm một câu ở khung bên phải để chèn vào ô nhập, rồi tự nhấn gửi. Với Gmail, bấm Trả lời trước.
+**Câu mẫu.** Soạn tiêu đề và nội dung ở mục **Câu mẫu**. Khi đang chat, bấm **Chèn câu mẫu** ở khung bên phải, tìm rồi bấm một câu để chèn vào ô nhập, sau đó tự nhấn gửi. Với Gmail, bấm Trả lời trước.
 
 **Ghost.** Bấm **…** rồi **Bật Ghost** để đọc tin của một người mà không báo đã xem. App không mở hội thoại đó trên nền tảng, chỉ hiện các tin đọc được từ danh sách kể từ lúc mở app, nên tin dài có thể bị cắt và nhiều tin đến cùng lúc có thể thiếu. Bấm **Mở để trả lời**, hẹn giờ gửi, hoặc tự mở hội thoại trong trang gốc thì nền tảng vẫn báo đã xem. App không tự động trả lời người đang để Ghost.
 
@@ -89,7 +89,7 @@ Giữ `productName` không dấu: tên có dấu làm app Mac bị thoát ngay k
 Bản Windows 32-bit dùng Electron 43 vì các bản mới hơn không còn hỗ trợ 32-bit.
 
 - `main.js`: cửa sổ, kết nối, thông báo, khóa. `scan.js`: đọc danh sách chat trên từng trang, sửa ở đây khi nền tảng đổi giao diện.
-- `merge.js`: trộn và sắp xếp. `account.js`, `password.js`: mật khẩu và mã PIN. `contacts.js`: danh bạ. `auto.js`: khi nào thì tự trả lời.
+- `merge.js`: trộn và sắp xếp. `account.js`, `password.js`: mật khẩu và mã PIN. `contacts.js`: danh bạ. `auto.js`: khi nào thì tự trả lời. `templates.js`: câu mẫu.
 - `side.*`: thanh bên và danh sách chat. `app.*`: các màn hình còn lại. `style.css`: màu và font.
 
 Màu và font lấy từ bộ nhận diện UEH. App này là dự án cá nhân, không phải sản phẩm của UEH.

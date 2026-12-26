@@ -7,13 +7,13 @@ function el(spec, props = {}, ...kids) {
   const e = document.createElement(tag);
   e.className = cls.join(' ');
   for (const [k, v] of Object.entries(props)) k.includes('-') ? e.setAttribute(k, v) : (e[k] = v);
-  e.append(...kids.flat().filter((k) => k !== null && k !== undefined && k !== false));
+  e.append(...kids.flat(Infinity).filter((k) => k !== null && k !== undefined && k !== false));
   return e;
 }
 const btn = (text, onclick, cls = '') => el('button' + cls, { type: 'button', onclick }, text);
 
 function icon(name) {
-  const s = el('span.icon' + (LABELS[name] ? '.logo.' + name : ''), { 'aria-hidden': 'true' });
+  const s = el('span.icon' + (LABELS[name] ? '.logo.' + name : '.i-' + name), { 'aria-hidden': 'true' });
   s.innerHTML = `<svg viewBox="0 0 24 24">${ICONS[name]}</svg>`; // ICONS là hằng số trong icons.js
   return s;
 }

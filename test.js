@@ -56,6 +56,8 @@ async function run() {
   assert.equal(account.change(me, { avatar: '' }).phone, '0901234567');
   const code = account.newCode(), safe = account.keepCode(acc, code);
   assert.ok(/^(\w{4}-){3}\w{4}$/.test(code) && account.checkCode(safe, code.toLowerCase().replaceAll('-', ' ')) && !account.checkCode(safe, '') && !account.checkCode(acc, '') && !account.checkCode(safe, account.newCode()));
+  const tpl = require('./templates');
+  assert.deepEqual(tpl.clean(['Cảm ơn bạn nhiều!', 'Báo giá gửi bạn nè\ndòng 2', { title: ' Hẹn ', text: ' Mai nhé ' }, { title: 'rỗng', text: ' ' }]), [{ title: 'Cảm ơn', text: 'Cảm ơn bạn nhiều!' }, { title: 'Báo giá gửi bạn nè', text: 'Báo giá gửi bạn nè\ndòng 2' }, { title: 'Hẹn', text: 'Mai nhé' }]);
   const kept = account.change(acc, { password: '', pin: '', pinAfter: 0, passAfter: 2 });
   assert.ok(kept.pass === acc.pass && kept.pinAfter === 0 && kept.passAfter === 2);
   assert.equal(account.due(acc, now, now, now + 4 * 60e3), null);

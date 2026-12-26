@@ -4,14 +4,14 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:">
 <title>Hộp Thư Chung</title>
 <link rel="stylesheet" href="style.css">
-<body class="app">
+<body class="app" data-section="auth">
 <header>
   <img src="assets/logo-mark.svg" alt="">
   <strong>Hộp Thư Chung</strong>
   <p id="notice" role="status"></p>
   <div id="actions"></div>
 </header>
-<main id="view"></main>
+<main id="view"><div class="loading start"><img src="assets/logo-mark.svg" alt=""><i class="run"></i><p>Đang mở Hộp Thư Chung</p></div></main>
 <aside id="panel" aria-label="Thông tin hội thoại"></aside>
 <script src="icons.js"></script><script src="password.js"></script><script src="common.js"></script><script src="app.js"></script>
 </html>
