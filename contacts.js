@@ -3,36 +3,36 @@ const { randomUUID } = require('node:crypto');
 const DETAILS = ['phone', 'email', 'address', 'social', 'work', 'birthday'];
 const FIELDS = ['name', ...DETAILS, 'note'];
 
-const create = (name, accounts = []) => ({ id: randomUUID(), name, ...Object.fromEntries(DETAILS.map((f) => [f, ''])), note: '', accounts });
+const create = (name, accounts = []) => ({ id: randomUUID(), name, ...Object.fromEntries(DETAILS.map((f) => [f, ''])), note: '', banks: [], accounts });
+// Ngân hàng và số tài khoản luôn đi thành cặp, thiếu một nửa thì không lưu.
+const pairs = (list) => list.map((b) => ({ bank: String(b.bank).trim(), number: String(b.number).trim() })).filter((b, i, all) => b.bank && b.number && all.findIndex((o) => o.bank === b.bank && o.number === b.number) === i);
 const linkId = (accountId) => accountId.split(':')[0]; // tài khoản mạng xã hội của bạn mà liên hệ này nhắn tới
 const owner = (list, accountId) => list.find((c) => c.accounts.some((a) => a.id === accountId));
 
-// Tự thêm người vừa thấy trong danh sách chat; trả về true nếu danh bạ thay đổi.
-// Gmail không tự thêm, nếu không danh bạ sẽ đầy thư quảng cáo.
-function absorb(list, rows, moved) {
-  const present = new Set(rows.map((r) => r.person));
-  let changed = false;
+// Không tự thêm ai vào danh bạ. Chỉ nối mã cũ sang mã mới khi người đã biết đổi ảnh đại diện (trang không có mã người dùng thì mã gồm tên và ảnh).
+// known: { id, name } của mọi người đang có trong danh bạ, dấu và lịch hẹn. seen: các dòng đã thấy từ lúc mở app.
+// moved(từ, đến, chắc chắn): chắc chắn khi tin gần nhất cũng khớp, không chỉ trùng tên.
+function relink(rows, known, seen, moved) {
+  const present = new Set(rows.map((r) => r.person)), ids = new Set(known.map((k) => k.id));
   for (const r of rows) {
-    if (r.platform === 'gmail' || owner(list, r.person)) continue;
-    // shortcut: đổi ảnh đại diện làm đổi mã ở trang không có mã người dùng, nên nối lại theo tên; hai người trùng tên có thể nhầm
-    const same = list.flatMap((c) => c.accounts).filter((a) => linkId(a.id) === linkId(r.person) && a.name === r.name && !present.has(a.id));
-    if (same.length === 1) { moved?.(same[0].id, r.person); same[0].id = r.person; }
-    else list.push(create(r.name, [{ id: r.person, platform: r.platform, name: r.name }]));
-    changed = true;
+    if (r.platform === 'gmail' || !r.person.includes('|') || ids.has(r.person)) continue;
+    const same = [...new Set(known.filter((k) => k.name === r.name && k.id.includes('|') && linkId(k.id) === linkId(r.person) && !present.has(k.id)).map((k) => k.id))];
+    const old = same.length === 1 && seen.get(same[0]);
+    if (same.length !== 1 || (old && old.preview !== r.preview)) continue;
+    // shortcut: mã cũ chưa thấy trong phiên này thì chỉ dựa vào tên, hai người trùng tên có thể nhầm; cần mã người dùng thật của nền tảng mới hết
+    moved(same[0], r.person, !!old);
   }
-  return changed;
 }
 
 function save(list, row) {
-  const c = owner(list, row.person);
-  if (c) delete c.hidden;
-  else list.push(create(row.name, [{ id: row.person, platform: row.platform, name: row.name }]));
+  if (!owner(list, row.person)) list.push({ ...create(row.name, [{ id: row.person, platform: row.platform, name: row.name }]), email: row.email || '' });
 }
 
 function update(list, { id, ...patch }) {
   const c = list.find((x) => x.id === id);
   if (!c) return;
   for (const f of FIELDS) if (typeof patch[f] === 'string') c[f] = patch[f].trim();
+  if (Array.isArray(patch.banks)) c.banks = pairs(patch.banks);
   c.name ||= c.accounts[0]?.name || 'Chưa đặt tên';
 }
 
@@ -40,6 +40,7 @@ function join(list, { id, other }) {
   const a = list.find((c) => c.id === id), b = list.find((c) => c.id === other);
   if (!a || !b || a === b) return;
   a.accounts.push(...b.accounts);
+  a.banks = pairs([...(a.banks || []), ...(b.banks || [])]);
   for (const f of DETAILS) a[f] ||= b[f] || '';
   // Hai giá trị khác nhau thì giữ giá trị bị thay trong ghi chú, không để mất.
   const lost = DETAILS.filter((f) => b[f] && b[f] !== a[f]).map((f) => b[f]);
@@ -54,14 +55,12 @@ function split(list, { id, account }) {
   if (i >= 0) { const [a] = c.accounts.splice(i, 1); list.push(create(a.name, [a])); }
 }
 
-// Người có tài khoản chat thì chỉ ẩn, nếu xóa hẳn thì lượt quét sau sẽ tự thêm lại.
 function remove(list, id) {
-  const c = list.find((x) => x.id === id);
-  if (c?.accounts.length) c.hidden = true;
-  else if (c) list.splice(list.indexOf(c), 1);
+  const i = list.findIndex((c) => c.id === id);
+  if (i >= 0) list.splice(i, 1);
 }
 
-// Các bản trước 1.4 ghép nhầm giờ vào tên ("Lan 6 giờ"). Bỏ các liên hệ hỏng chưa được sửa tay (lượt quét sau tự thêm lại), còn lại thì sửa tên.
+// Các bản trước 1.4 ghép nhầm giờ vào tên ("Lan 6 giờ"). Bỏ các liên hệ hỏng chưa được sửa tay, còn lại thì sửa tên.
 const AGO = / \d+ (giây|phút|giờ|ngày|tuần|tháng|năm)(?=\||$)/;
 const tidy = (text) => text.replace(AGO, '');
 function repair(list) {
@@ -69,4 +68,4 @@ function repair(list) {
     .map((c) => ({ ...c, name: tidy(c.name), accounts: c.accounts.map((a) => ({ ...a, id: tidy(a.id), name: tidy(a.name) })) }));
 }
 
-module.exports = { tidy, repair, create, absorb, save, update, join, split, remove };
+module.exports = { tidy, repair, create, relink, save, update, join, split, remove };

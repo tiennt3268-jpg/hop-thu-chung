@@ -81,24 +81,24 @@ async function run() {
   for (const bad of [{ links: [] }, { text: '', rules: [] }, { every: 0 }, { from: '25:00' }, { rules: [{ words: 'a', text: '' }] }]) assert.throws(() => auto.clean({ ...conf, ...bad }));
 
   const book = [], P = (platform, person, name) => ({ platform, person, name });
-  assert.ok(contacts.absorb(book, [P('zalo', 'zalo:1', 'Lan'), P('facebook', 'facebook:2', 'Lan'), P('gmail', 'gmail:q@c.vn', 'Quảng cáo')]));
-  assert.equal(book.length, 2);
-  assert.ok(!contacts.absorb(book, [P('zalo', 'zalo:1', 'Lan')]));
-  const moves = [];
-  contacts.absorb(book, [P('zalo', 'zalo:1b', 'Lan')], (a, b) => moves.push(a, b)); // đổi ảnh đại diện, vẫn là người cũ
-  assert.deepEqual(moves, ['zalo:1', 'zalo:1b']);
-  assert.ok(book.length === 2 && book[0].accounts[0].id === 'zalo:1b');
-  contacts.absorb(book, [P('zalo', 'zalo:1b', 'Lan'), P('zalo', 'zalo:9', 'Lan')]); // hai người trùng tên cùng lúc
-  assert.equal(book.length, 3);
-  assert.ok(contacts.absorb([], [P('zalo', 'zalo-2:1b', 'Lan')]));
+  for (const r of [P('zalo', 'zalo:Lan|1', 'Lan'), P('facebook', 'facebook:/t/2', 'Lan'), { ...P('gmail', 'gmail:q@c.vn', 'Q'), email: 'q@c.vn' }, P('zalo', 'zalo:Lan|1', 'Lan')]) contacts.save(book, r);
+  assert.ok(book.length === 3 && book.pop().email === 'q@c.vn');
+  const known = [{ id: 'zalo:Lan|1', name: 'Lan' }], L = (n, preview = '', link = 'zalo') => ({ ...P('zalo', `${link}:Lan|${n}`, 'Lan'), preview });
+  const link = (rows, seen = {}) => { const out = []; contacts.relink(rows, known, new Map(Object.entries(seen)), (...a) => out.push(a)); return out; };
+  assert.deepEqual(link([L(2)]), [['zalo:Lan|1', 'zalo:Lan|2', false]]); // đổi ảnh đại diện trước khi mở app
+  assert.deepEqual(link([L(2, 'hi')], { 'zalo:Lan|1': { preview: 'hi' } }), [['zalo:Lan|1', 'zalo:Lan|2', true]]);
+  assert.deepEqual(link([L(2, 'hi')], { 'zalo:Lan|1': { preview: 'khác' } }), []); // người khác trùng tên
+  assert.deepEqual(link([L(1), L(2)]), []);
+  assert.deepEqual(link([L(2, '', 'zalo-2')]), []);
   contacts.update(book, { id: book[0].id, phone: '1' });
-  contacts.update(book, { id: book[1].id, phone: '2' });
+  contacts.update(book, { id: book[1].id, phone: '2', banks: [{ bank: 'VCB', number: ' 0071 ' }, { bank: 'ACB', number: '' }] });
   contacts.join(book, { id: book[0].id, other: book[1].id });
-  assert.ok(book.length === 2 && book[0].accounts.length === 2 && book[0].phone === '1' && book[0].note === '2');
-  contacts.split(book, { id: book[0].id, account: 'facebook:2' });
-  assert.equal(book.length, 3);
+  assert.ok(book.length === 1 && book[0].accounts.length === 2 && book[0].phone === '1' && book[0].note === '2');
+  assert.deepEqual(book[0].banks, [{ bank: 'VCB', number: '0071' }]);
+  contacts.split(book, { id: book[0].id, account: 'facebook:/t/2' });
+  assert.equal(book.length, 2);
   contacts.remove(book, book[0].id);
-  assert.ok(book[0].hidden && !contacts.absorb(book, [P('zalo', 'zalo:1b', 'Lan')]));
+  assert.equal(book.length, 1);
 
   const w = new BrowserWindow({ width: 1100, height: 700, show: false });
   const load = (html) => w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
@@ -198,6 +198,23 @@ async function run() {
   assert.ok(await run('focusSearch()'));
   await load(wrap(''));
   assert.ok(!(await run('skeleton()')).includes('mẫu'));
+
+  // Trang làm việc: cấu trúc dựng theo dấu hiệu đã biết, chưa phải trang thật.
+  await load(wrap(`<div role="option" data-convid="AAQ=" aria-label="Unread Lan Báo giá" style="width:340px;height:72px;padding-left:80px"><div><span title="lan@cty.vn">Lan Nguyễn</span></div><div>Báo giá tháng 1</div></div>`));
+  r = (await run('scan("outlook")')).rows[0];
+  assert.deepEqual([r.key, r.name, r.email, r.unread, r.preview], ['AAQ=', 'Lan Nguyễn', 'lan@cty.vn', true, 'Báo giá tháng 1']);
+  await load(wrap(`<div class="p-channel_sidebar__channel p-channel_sidebar__channel--unread" data-qa-channel-sidebar-channel-id="D01" style="width:240px;height:28px"><span class="p-channel_sidebar__name">An</span></div><div class="p-channel_sidebar__channel" style="width:240px;height:28px"><span class="p-channel_sidebar__name">chung</span></div>`));
+  assert.deepEqual((await run('scan("slack")')).rows.map((x) => [x.key, x.name, x.unread]), [['D01', 'An', true], ['chung|', 'chung', false]]);
+  await load(wrap(`<div id="chat-list-item_19:abc" style="width:320px;height:60px;padding-left:80px"><div>Minh <span style="margin-left:90px">10:30</span></div><div>Ok anh</div></div>`));
+  assert.deepEqual((await run('scan("teams")')).rows.map((x) => [x.key, x.name, x.preview]), [['chat-list-item_19:abc', 'Minh', 'Ok anh']]);
+
+  const bar = (css) => `<div style="position:fixed;top:0;left:0;height:56px;background:#fff;${css}"></div>`;
+  await load(wrap(bar('width:100%') + row('a', 'href="https://www.facebook.com/messages/t/1/"', 'Hoa', 'Alo', '2 giờ')));
+  assert.equal((await run('scan("facebook")')).top, 56);
+  await load(wrap(bar('left:320px;width:780px') + zalo('Lan', 'hi', '5 phút'))); // tiêu đề hội thoại, không phải thanh chung
+  assert.equal((await run('scan("zalo")')).top, 0);
+  await load(wrap(`<div style="height:300px;overflow-y:auto;width:320px">${Array.from({ length: 20 }, (_, i) => zalo('Người ' + i, 'hi', '5 phút')).join('')}</div>`));
+  assert.deepEqual([await run('scrollRows("zalo", false)'), await run('document.querySelector("div[style*=overflow]").scrollTop'), await run('scrollRows("zalo", true)'), await run('scrollRows("zalo", true)')], [true, 240, true, false]);
   console.log('OK');
 }
 app.whenReady().then(run).then(() => app.exit(0), (e) => { console.error(e); app.exit(1); });

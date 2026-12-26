@@ -34,7 +34,7 @@ function drawTop(options, unread) {
     v === 'label:' + state.labels[0] && el('p', {}, 'Nhãn'),
     el('button', { type: 'button', 'aria-current': String(v === filter), onclick: () => { filter = v; toggleMenu(false); $('pf').focus(); } }, pic, el('span', {}, text), n > 0 && el('b', {}, String(n))),
   ]).filter(Boolean));
-  const item = (id, label, n) => el('button', { type: 'button', title: label, 'aria-current': String(state.section === id), onclick: () => api.section(id) },
+  const item = (id, label, n) => el('button', { type: 'button', title: label, 'aria-current': String(state.section === id || (id === 'contacts' && ['sync', 'merge'].includes(state.section))), onclick: () => api.section(id) },
     icon(id), el('span', {}, label), n > 0 && el('b.badge', {}, n > 99 ? '99+' : String(n)));
   $('rail').replaceChildren(
     item('chat', 'Tin nhắn', unread), item('overview', 'Tổng quan'), item('contacts', 'Danh bạ'), item('templates', 'Câu mẫu'), item('auto', 'Tự động'), item('home', 'Kết nối'),
@@ -55,7 +55,7 @@ function drawList() {
   });
   kept = next;
   // Tài khoản đã mở mà chưa có hội thoại nào: nói rõ, để không tưởng app bỏ sót.
-  if (!filter) nodes.unshift(...state.links.filter((l) => l.on && !state.rows.some((r) => r.link === l.id)).map((l) => el('li.wait-link', {}, icon(l.platform), el('span', {}, `Đang chờ hội thoại từ ${l.label}`), el('button', { type: 'button', onclick: () => api.page(l.id) }, 'Kiểm tra'))));
+  if (!filter) nodes.unshift(...state.links.filter((l) => l.on && !l.got).map((l) => el('li.wait-link', {}, icon(l.platform), el('span', {}, `Đang chờ hội thoại từ ${l.label}`), el('button', { type: 'button', onclick: () => api.page(l.id) }, 'Kiểm tra'))));
   if (!rows.length && nodes.length && !state.rows.length) nodes.push(...Array.from({ length: 6 }, () => el('li.bone', { 'aria-hidden': 'true' }, el('i'), el('span'), el('span'))));
   if (!rows.length && !nodes.length) nodes.push(el('li.empty', {}, state.rows.length ? 'Không có hội thoại phù hợp.' : 'Chưa mở tài khoản nào. Vào Kết nối để bắt đầu.'));
   // App chỉ biết tin mới nhất của mỗi hội thoại; tin cũ hơn thì nhờ ô tìm kiếm của chính nền tảng.
@@ -65,7 +65,7 @@ function drawList() {
 }
 const rowNode = (r) => el('li', {}, el('button.row' + (r.unread ? '.unread' : ''),
     { type: 'button', 'aria-current': String(state.active?.id === r.id), onclick: () => api.open(r.id), oncontextmenu: (e) => { e.preventDefault(); showMore({ id: r.id, y: e.clientY }); } },
-    avatar(r.name, r.avatar, r.faces), el('span.name', {}, r.name), el('span.time', {}, r.pin && icon('pin'), r.star && icon('star'), r.ghost && icon('ghost'), r.mute && icon('mute'), r.time),
+    avatar(r.name, r.avatar, r.faces), el('span.name', {}, r.name), el('span.time', {}, r.pin && icon('pin'), r.star && icon('star'), r.pass && icon('lock'), r.ghost && icon('ghost'), r.mute && icon('mute'), r.time),
     el('span.pre', {}, r.labels.map((l) => el('i.sq.c' + state.labels.indexOf(l) % 6, { title: l, role: 'img', 'aria-label': 'Nhãn ' + l })), r.preview), el('span.via', { title: state.links.find((l) => l.id === r.link)?.label || LABELS[r.platform] }, el('span', {}, via(state.links, r.link)), icon(r.platform))),
   el('button.dots', { type: 'button', title: 'Tùy chọn', 'aria-label': 'Tùy chọn cho ' + r.name, 'aria-haspopup': 'menu', onclick: (e) => showMore(more?.id === r.id ? null : { id: r.id, y: e.currentTarget.getBoundingClientRect().bottom, keys: e.detail === 0 }) }, icon('more')));
 

@@ -2,7 +2,7 @@
 
 <img src="assets/logo-app.png" width="120" alt="Logo Hộp Thư Chung">
 
-Đọc và trả lời tin nhắn Messenger, Zalo, WhatsApp, Telegram, WeChat, Instagram, Threads, TikTok và Gmail trên một màn hình. Dùng cho mục đích cá nhân.
+Đọc và trả lời tin nhắn Messenger, Zalo, WhatsApp, Telegram, WeChat, Instagram, Threads, TikTok, Teams, Zoom, Slack, Google Chat, Lark, Gmail và Outlook trên một màn hình. Dùng cho mục đích cá nhân.
 
 ## Cài đặt
 
@@ -43,17 +43,23 @@ Chỉ bỏ qua các cảnh báo này với file tải từ đúng trang này.
 
 **Tìm kiếm.** Ô tìm kiếm tìm theo tên, nhãn và tin mới nhất của mỗi hội thoại. Muốn tìm trong tin nhắn cũ, bấm một tài khoản ở cuối kết quả, app sẽ điền từ khóa vào ô tìm kiếm của chính nền tảng đó.
 
-**Hẹn giờ gửi.** Mở hội thoại, nhập nội dung và giờ ở mục **Hẹn giờ gửi** bên phải. Xem, hủy hoặc gửi lại ở mục **Tự động**. Tin trễ quá 10 phút sẽ không tự gửi mà báo "Bị lỡ" để bạn quyết định.
+**Gửi tin và hẹn giờ.** Vào mục **Tự động**, chọn tài khoản gửi, đánh dấu người nhận, nhập nội dung rồi bấm **Gửi ngay** hoặc chọn giờ và bấm **Hẹn giờ gửi**. Có thể chọn người ở nhiều nền tảng, tối đa 20 người mỗi lần, các tin cách nhau 30 giây. Bấm một tin trong danh sách để mở ra sửa, gửi ngay hoặc hủy. Khi đang chat cũng hẹn giờ được ở khung bên phải. Tin trễ quá 10 phút sẽ không tự gửi mà báo "Bị lỡ" để bạn quyết định.
 
-**Trả lời tự động.** Vào mục **Tự động**, chọn tài khoản, khung giờ, câu trả lời chung hoặc câu trả lời theo từ khóa. App không tự trả lời trong nhóm và Gmail, tối đa 20 tin mỗi giờ, và giữ tin đó ở trạng thái chưa đọc để bạn xem lại.
+**Trả lời tự động.** Vào mục **Tự động**, chọn tài khoản, khung giờ, câu trả lời chung hoặc câu trả lời theo từ khóa. App không tự trả lời trong nhóm, email và các nền tảng làm việc, tối đa 20 tin mỗi giờ, và giữ tin đó ở trạng thái chưa đọc để bạn xem lại.
 
-Hai chức năng tự gửi chỉ chạy khi app đang mở, tài khoản đang mở và máy không ngủ. Nền tảng có thể hạn chế hoặc khóa tài khoản gửi tin tự động, nên hãy dùng vừa phải.
+Hai chức năng tự gửi chỉ chạy khi app đang mở, tài khoản đang mở và máy không ngủ. Tắt máy thì tin không được gửi. Nền tảng có thể hạn chế hoặc khóa tài khoản gửi tin tự động, nên hãy dùng vừa phải.
 
-**Câu mẫu.** Soạn tiêu đề và nội dung ở mục **Câu mẫu**. Khi đang chat, bấm **Chèn câu mẫu** ở khung bên phải, tìm rồi bấm một câu để chèn vào ô nhập, sau đó tự nhấn gửi. Với Gmail, bấm Trả lời trước.
+**Mật khẩu riêng cho hội thoại.** Mở hội thoại, bấm **Mật khẩu riêng** ở khung bên phải rồi đặt mật khẩu. Khi rời đi, hội thoại tự khóa: danh sách và thông báo không hiện nội dung, muốn xem phải nhập mật khẩu. Quên thì dùng mật khẩu đăng nhập app. Mật khẩu này chỉ khóa trong app: mở **Trang gốc**, hoặc mở nền tảng trên máy khác, vẫn xem được.
 
-**Ghost.** Bấm **…** rồi **Bật Ghost** để đọc tin của một người mà không báo đã xem. App không mở hội thoại đó trên nền tảng, chỉ hiện các tin đọc được từ danh sách kể từ lúc mở app, nên tin dài có thể bị cắt và nhiều tin đến cùng lúc có thể thiếu. Bấm **Mở để trả lời**, hẹn giờ gửi, hoặc tự mở hội thoại trong trang gốc thì nền tảng vẫn báo đã xem. App không tự động trả lời người đang để Ghost.
+**Đính kèm file.** Bấm **Đính kèm file** khi soạn tin, tối đa 25 MB mỗi tin. App chỉ nhớ đường dẫn, nên đừng xóa hoặc chuyển file trước giờ gửi. File được gửi trước, phần chữ gửi sau. Nền tảng nào không nhận file thì app báo lỗi và không gửi gì.
 
-**Danh bạ.** App tự thêm người từ các hội thoại. Chọn một người để ghi số điện thoại, email, địa chỉ, mạng xã hội khác, công việc, sinh nhật, ghi chú, gắn nhãn. Bấm **Gộp với liên hệ khác…** để tìm và gộp các tài khoản của cùng một người. Đánh dấu nhiều người rồi bấm **Xóa** để xóa hàng loạt. Người gửi Gmail phải bấm **Lưu vào danh bạ**.
+**Hội thoại 30 ngày.** Danh sách chung chỉ hiện hội thoại có tin trong 30 ngày gần nhất, cộng với hội thoại bạn đã ghim, gắn sao hoặc gắn nhãn. Xem tin cũ hơn ở **Trang gốc** trong mục Kết nối.
+
+**Câu mẫu.** Soạn tiêu đề và nội dung ở mục **Câu mẫu**. Khi đang chat, bấm **Chèn câu mẫu** ở khung bên phải, tìm rồi bấm một câu để chèn vào ô nhập, sau đó tự nhấn gửi. Với email, bấm Trả lời trước.
+
+**Ghost.** Bật công tắc **Ghost** ở khung bên phải của hội thoại, hoặc bấm **…** trên danh sách rồi **Bật Ghost** (cách này không cần mở hội thoại), để đọc tin của một người mà không báo đã xem. App không mở hội thoại đó trên nền tảng, chỉ hiện các tin đọc được từ danh sách kể từ lúc mở app, nên tin dài có thể bị cắt và nhiều tin đến cùng lúc có thể thiếu. Bấm **Mở để trả lời**, hẹn giờ gửi, hoặc tự mở hội thoại trong trang gốc thì nền tảng vẫn báo đã xem. App không tự động trả lời người đang để Ghost.
+
+**Danh bạ.** App không tự thêm ai. Bấm **Đồng bộ liên hệ**, đánh dấu vài người hoặc tất cả rồi bấm **Thêm**. Bấm **Quét thêm hội thoại cũ** để app cuộn danh sách của từng nền tảng và tìm thêm người. App chỉ thấy người đã có hội thoại, không đọc được danh sách bạn bè đầy đủ. Chọn một người để ghi số điện thoại, email, địa chỉ, mạng xã hội khác, công việc, sinh nhật, ghi chú, tài khoản ngân hàng (ngân hàng đi kèm số tài khoản), gắn nhãn. Bấm **Gộp với liên hệ khác…** để tìm và gộp các tài khoản của cùng một người. Đánh dấu nhiều người rồi bấm **Xóa** để xóa hàng loạt.
 
 **Khóa app.** App hỏi mật khẩu mỗi khi mở, hỏi mã PIN sau 5 phút không dùng, và hỏi lại mật khẩu sau 8 giờ. Bấm ảnh đại diện ở góc trái để mở màn Tài khoản: bên trái là thông tin cá nhân, bên phải là các mốc khóa, mật khẩu và mã PIN.
 
@@ -72,6 +78,7 @@ Hai chức năng tự gửi chỉ chạy khi app đang mở, tài khoản đang 
 - **Google không cho đăng nhập Gmail.** Google có thể chặn đăng nhập trong app dạng này.
 - **WeChat không cho đăng nhập.** WeChat chặn bản web với nhiều tài khoản, nhất là tài khoản mới. App không bỏ qua được giới hạn này.
 - **WhatsApp, Telegram, WeChat đăng nhập bằng mã QR.** Mở app đó trên điện thoại, vào phần thiết bị liên kết rồi quét mã.
+- **Teams, Zoom, Slack, Google Chat, Lark, Outlook không hiện trong danh sách chung.** Phần đọc danh sách của các trang này chưa được thử với tài khoản thật. Vẫn dùng được ở **Mở trang** trong mục Kết nối. Zoom và Teams chỉ dùng để nhắn tin, app không cấp quyền micro và camera để họp.
 - **Threads không có tin nhắn.** Tài khoản của bạn có thể chưa được mở tin nhắn trên web.
 - **Zalo trên máy tính bị đăng xuất.** Zalo có thể không cho dùng cùng lúc bản máy tính và bản web.
 
@@ -90,7 +97,7 @@ Bản Windows 32-bit dùng Electron 43 vì các bản mới hơn không còn h�
 
 - `main.js`: cửa sổ, kết nối, thông báo, khóa. `scan.js`: đọc danh sách chat trên từng trang, sửa ở đây khi nền tảng đổi giao diện.
 - `merge.js`: trộn và sắp xếp. `account.js`, `password.js`: mật khẩu và mã PIN. `contacts.js`: danh bạ. `auto.js`: khi nào thì tự trả lời. `templates.js`: câu mẫu.
-- `side.*`: thanh bên và danh sách chat. `app.*`: các màn hình còn lại. `style.css`: màu và font.
+- `platforms.js`: danh sách nền tảng. `bar.*`: thanh tiêu đề. `side.*`: thanh bên và danh sách chat. `app.*`: các màn hình còn lại. `style.css`: màu và font.
 
 Màu và font lấy từ bộ nhận diện UEH. App này là dự án cá nhân, không phải sản phẩm của UEH.
 

@@ -1,4 +1,5 @@
 // Quyết định có tự trả lời một tin vừa đến hay không. Việc gửi nằm ở main.js.
+const { MAIL, WORK } = require('./platforms');
 const HOUR = 3600e3, MAX_PER_HOUR = 20; // chặn trên để tài khoản không bị nền tảng xem là spam
 const DEFAULTS = { on: false, links: [], when: 'always', from: '18:00', to: '08:00', label: '', text: '', rules: [], every: 12 };
 const fold = (s) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd');
@@ -23,7 +24,7 @@ function inHours({ when, from, to }, now) {
 
 // sent: { "<tài khoản>:<tên>|<câu>": mốc gửi }. Trả về { text, key } hoặc null.
 function reply(conf, row, labels, sent, now = Date.now()) {
-  if (!conf.on || row.platform === 'gmail' || !conf.links.includes(row.link) || !inHours(conf, now)) return null;
+  if (!conf.on || [...MAIL, ...WORK].includes(row.platform) || !conf.links.includes(row.link) || !inHours(conf, now)) return null;
   if (conf.label && !labels.includes(conf.label)) return null;
   // Tin trong nhóm hiện dạng "Tên: nội dung". Thà bỏ sót còn hơn tự nhắn vào nhóm.
   if (/^[^:]{1,40}:\s/.test(row.preview)) return null;

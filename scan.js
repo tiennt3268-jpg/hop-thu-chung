@@ -7,6 +7,11 @@ const ROW_SELECTORS = {
   whatsapp: '#pane-side [role="listitem"], #pane-side [role="row"]',
   telegram: '.chat-list .ListItem',
   wechat: '.chat_item',
+  // Các trang làm việc: chưa đối chiếu được với tài khoản thật, không khớp thì guessRows tự đoán.
+  teams: '[id^="chat-list-item_"], [data-tid="chat-list-item"]',
+  gchat: '[data-group-id]',
+  lark: '[data-feed-id], .a11y_feed_card_item',
+  outlook: '[data-convid]',
 };
 
 // Trả về mốc thời gian (ms) từ nhãn như "5 phút", "2h", "Hôm qua", "10:45", "24/12"; null nếu không phải nhãn giờ.
@@ -85,7 +90,7 @@ function tokens(row) {
     } else if (n.tagName === 'IMG' && n.alt && n.clientHeight && n.clientHeight <= 24) {
       text = n.alt; r = n.getBoundingClientRect(); el = n;
     } else continue;
-    if (r.width < 1 || r.right <= box.left + 68) continue; // bỏ chữ nằm trong ảnh đại diện
+    if (r.width < 1 || r.right <= box.left + (box.height < 40 ? 30 : 68)) continue; // bỏ chữ nằm trong ảnh đại diện
     const top = r.top + r.height / 2, before = out.at(-1);
     // Zalo đặt "6" và "giờ" trong hai thẻ riêng nằm sát nhau: cũng là một nhãn giờ.
     if (before && /^\d{1,3}$/.test(before.text) && Math.abs(before.top - top) < 4 && r.left - before.right < 10 && parseTime(text) === null && parseTime(before.text + ' ' + text) !== null) {
@@ -154,6 +159,7 @@ function readRow(row) {
     + [...row.querySelectorAll('[aria-label]')].map((e) => e.getAttribute('aria-label')).join(' ');
   const unread = !!badge || !!row.querySelector('[class*="conv-action__unread"], [class*="web_wechat_reddot"]')
     || /unread message|tin nhắn chưa đọc/i.test(label)
+    || (row.matches('[data-convid]') && /^\s*(unread|chưa đọc)/i.test(row.getAttribute('aria-label')))
     || (more.length > 0 && +getComputedStyle(more[0].el).fontWeight >= 600);
   let avatar = pictureOf(row);
   const href = row.closest('a[href]')?.getAttribute('href') || row.querySelector('a[href]')?.getAttribute('href');
@@ -161,7 +167,8 @@ function readRow(row) {
   if (avatar.startsWith('blob:')) avatar = blobData(avatar, row);
   const at = href && new URL(href, location.href);
   return {
-    key: at ? at.pathname + at.hash : name + '|' + avatarId,
+    key: ownId(row) || (at ? at.pathname + at.hash : name + '|' + avatarId),
+    email: row.matches('[data-convid]') ? row.querySelector('[title*="@"]')?.title.match(/[^\s<>()]+@[^\s<>()]+/)?.[0] : undefined,
     name, preview: join(more), time: time ? time.text.replace(/^[·•\s]+/, '') : '', ts: time ? parseTime(time.text) : null,
     unread, avatar: /^(https|data):/.test(avatar) ? avatar : '', faces: avatar ? [] : facesOf(row), el: row, nameEl: line[0].el,
   };
@@ -187,9 +194,29 @@ function guessRows() {
   return best;
 }
 
+// Mã riêng của hội thoại nếu trang có ghi sẵn.
+const ID_ATTRS = ['data-convid', 'data-group-id', 'data-feed-id', 'data-qa-channel-sidebar-channel-id'];
+function ownId(row) {
+  for (const a of ID_ATTRS) { const e = row.matches(`[${a}]`) ? row : row.querySelector(`[${a}]`); if (e) return e.getAttribute(a); }
+  return row.id.startsWith('chat-list-item_') ? row.id : '';
+}
+// Slack chỉ có tên và dấu chưa đọc ở cột bên, không có nội dung hay giờ.
+function slackRows() {
+  return [...document.querySelectorAll('.p-channel_sidebar__channel')].map((el) => {
+    const nameEl = el.querySelector('.p-channel_sidebar__name') || el, name = nameEl.textContent.replace(/\s+/g, ' ').trim(), img = pictureOf(el);
+    return name && { key: ownId(el) || name + '|', name, preview: '', time: '', ts: null, unread: el.matches('[class*="--unread"]') || !!el.querySelector('[class*="--unread"]'), avatar: /^https:/.test(img) ? img : '', faces: [], el, nameEl };
+  }).filter(Boolean);
+}
+// Chiều cao thanh ngang trên cùng chạy suốt trang (Facebook, Teams, Outlook...); 0 nếu trang không có.
+function topBar(platform) {
+  const wide = [0.3, 0.6, 0.9].flatMap((x) => document.elementsFromPoint(innerWidth * x, 6)).map((e) => e.getBoundingClientRect()).filter((r) => r.left <= 2 && r.right >= innerWidth - 20);
+  const own = platform === 'facebook' ? [...document.querySelectorAll('[role="banner"] *')].map((e) => e.getBoundingClientRect()) : []; // thanh của Facebook ghép từ nhiều mảnh
+  return Math.round(Math.max(0, ...[...wide, ...own].filter((r) => Math.abs(r.top) <= 2 && r.height >= 36 && r.height <= 90).map((r) => r.bottom)));
+}
 function findRows(platform) {
+  if (platform === 'slack') return slackRows();
   const sel = ROW_SELECTORS[platform];
-  const rows = sel ? [...document.querySelectorAll(sel)].filter((e, _i, all) => e.getBoundingClientRect().height > 30 && !all.some((o) => o !== e && o.contains(e))).map(readRow).filter(Boolean) : [];
+  const rows = sel ? [...document.querySelectorAll(sel)].filter((e, _i, all) => e.getBoundingClientRect().height > (platform === 'gchat' ? 18 : 30) && !all.some((o) => o !== e && o.contains(e))).map(readRow).filter(Boolean) : [];
   return rows.length ? rows : guessRows();
 }
 
@@ -237,7 +264,16 @@ function whoami(platform) {
     const a = [...document.querySelectorAll(sel)].find((x) => { const r = x.getBoundingClientRect(); return r.width > 0 && r.left < 40 && re.test(x.getAttribute('href')); });
     return a ? '@' + a.getAttribute('href').match(re)[1] : '';
   };
+  // Teams và Outlook giữ tài khoản Microsoft đang đăng nhập trong bộ nhớ của trang.
+  const microsoft = () => {
+    for (const v of Object.values(localStorage)) if (v.includes('"homeAccountId"') && v.includes('"username"')) try { return JSON.parse(v).username; } catch { /* mục khác */ }
+    return '';
+  };
   const user = {
+    teams: microsoft,
+    outlook: () => microsoft() || document.title.match(/ - (.+) - Outlook$/)?.[1],
+    gchat: () => document.querySelector('a[aria-label*="@"]')?.getAttribute('aria-label').match(/[^\s()]+@[^\s()]+/)?.[0],
+    slack: () => document.querySelector('[data-qa="user-button"]')?.getAttribute('aria-label')?.match(/:\s*(.+)$/)?.[1],
     gmail: () => document.title.match(/.* - (\S+@\S+) - /)?.[1],
     facebook: () => inScripts(/"CurrentUserInitialData",\[\],\{[^{}]*?"NAME":"((?:[^"\\]|\\.)+)"/),
     zalo: () => document.querySelector('.nav__tabs__zalo') && document.title.match(/^(?:\(\d+\+?\)\s*)?Zalo - (?!Đăng nhập)(.+)$/)?.[1], // trang đăng nhập cũng có tiêu đề dạng này
@@ -247,7 +283,7 @@ function whoami(platform) {
     instagram: () => inNav('a[href]:has(img)', /^\/([\w.]+)\/$/),
     threads: () => inNav('a[href]:has(svg)', /^\/@([\w.]+)\/?$/),
     tiktok: () => document.querySelector('[data-e2e="nav-profile"]')?.closest('a')?.getAttribute('href').match(/^\/(@[\w.]+)/)?.[1],
-  }[platform]();
+  }[platform]?.();
   return (user || '').trim().slice(0, 80);
 }
 
@@ -262,8 +298,8 @@ function myPicture(platform) {
     instagram: () => [...document.querySelectorAll('a[href]:has(img)')].find((a) => { const r = a.getBoundingClientRect(); return r.width > 0 && r.left < 40; })?.querySelector('img'),
     tiktok: () => document.querySelector('[data-e2e="nav-profile"] img'),
     gmail: () => document.querySelector('a[aria-label*="@"] img'),
-    threads: () => null,
-  }[platform]();
+    gchat: () => document.querySelector('a[aria-label*="@"] img'),
+  }[platform]?.();
   const url = img ? img.currentSrc || img.src || img.href?.baseVal || '' : '';
   return /^https:/.test(url) ? url : '';
 }
@@ -284,11 +320,12 @@ function scan(platform) {
   if (platform === 'zalo') closeAd();
   if (platform === 'gmail') {
     const main = [...document.querySelectorAll('[role="main"]')].find((e) => e.checkVisibility());
-    return { right: main ? Math.round(main.getBoundingClientRect().left) : 0, rows: gmailRows() };
+    return { right: main ? Math.round(main.getBoundingClientRect().left) : 0, top: 0, rows: gmailRows() };
   }
   const rows = findRows(platform);
   return {
     right: rows.length ? Math.round(Math.max(...rows.map((r) => r.el.getBoundingClientRect().right))) : 0,
+    top: rows.length ? topBar(platform) : 0,
     rows: rows.map(({ el, nameEl, ...r }) => r),
   };
 }
@@ -318,6 +355,32 @@ function focusComposer() {
 }
 
 // Dùng trước khi tự gửi: tên ở đầu khung chat có đúng người cần gửi không (here), và ô nhập đang có gì (text).
+// Dán file vào ô nhập như người dùng dán bằng bàn phím. Ghi nhớ ảnh và tên file đã có sẵn để sau đó nhận ra cái mới.
+const old = globalThis.oldMarks ||= new WeakSet();
+const byName = (names) => { // phần tử nhỏ nhất đang ghi tên file
+  const out = [], w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let n = w.nextNode(); n; n = w.nextNode()) if (names.some((f) => n.data.trim().length > 3 && (n.data.includes(f) || f.replace(/\.[^.]+$/, '') === n.data.trim()))) out.push(n.parentElement);
+  return out;
+};
+const media = () => [...document.querySelectorAll('img[src^="blob:"], img[src^="data:"], video, canvas')];
+function pasteFiles(files) {
+  const box = composerBox();
+  if (!box) return false;
+  [...byName(files.map((f) => f.name)), ...media()].forEach((e) => old.add(e));
+  const data = new DataTransfer();
+  for (const f of files) data.items.add(new File([Uint8Array.from(atob(f.data), (c) => c.charCodeAt(0))], f.name, { type: f.type }));
+  box.focus();
+  box.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  return true;
+}
+// waiting: file còn nằm ở vùng soạn tin hoặc trong hộp thoại. landed: tên file đã hiện trong cuộc trò chuyện.
+function filesState(names) {
+  let zone = composerBox();
+  while (zone?.parentElement && zone.parentElement !== document.body && zone.parentElement.getBoundingClientRect().height < innerHeight * 0.45) zone = zone.parentElement;
+  const inside = (e) => zone?.contains(e) || !!e.closest('[role="dialog"], [aria-modal="true"]');
+  const named = byName(names).filter((e) => !old.has(e) && e.checkVisibility()), fresh = [...named, ...media().filter((e) => !old.has(e) && e.checkVisibility())];
+  return { waiting: fresh.some(inside), landed: named.some((e) => !inside(e)) };
+}
 function composer(name, listRight) {
   const box = composerBox(), flat = (s) => s.replace(/[\u200b\ufeff]/g, '').replace(/\s+/g, ' ').trim();
   const norm = (s) => flat(s).normalize('NFC').replace(/[^\p{L}\p{N}]/gu, '') || flat(s), want = norm(name);
@@ -338,6 +401,17 @@ function composer(name, listRight) {
 }
 
 // Ô tìm kiếm của chính nền tảng; trang có nhiều ô thì lấy ô nằm thấp hơn (ô trên cùng của Facebook là tìm cả mạng).
+// Cuộn danh sách hội thoại một đoạn (hoặc về đầu); trả về true nếu còn cuộn được.
+function scrollRows(platform, toTop) {
+  const row = findRows(platform)[0]?.el;
+  let box = row?.parentElement;
+  while (box && !(box.scrollHeight > box.clientHeight + 4 && box.clientHeight > row.offsetHeight * 2 && getComputedStyle(box).overflowY !== 'visible')) box = box.parentElement;
+  if (!box) return false;
+  const from = box.scrollTop;
+  box.scrollTop = toTop ? 0 : from + box.clientHeight * 0.8;
+  box.dispatchEvent(new Event('scroll')); // màn hình tắt thì trình duyệt không tự báo, danh sách sẽ không vẽ dòng mới
+  return Math.abs(box.scrollTop - from) > 1;
+}
 function focusSearch() {
   const box = [...document.querySelectorAll('input, [contenteditable="true"][role="textbox"]')]
     .map((el) => ({ el, r: el.getBoundingClientRect() }))

@@ -63,4 +63,4 @@ function due(acc, passAt, usedAt, now = Date.now()) {
   return null;
 }
 
-module.exports = { change, check, due, isMe, newCode, keepCode, checkCode };
+module.exports = { change, secret, check, due, isMe, newCode, keepCode, checkCode };
