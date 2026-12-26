@@ -1,6 +1,7 @@
 // Gộp kết quả quét mới vào trí nhớ `seen`; trả về các dòng kèm mốc thời gian và cờ `fresh` (vừa có tin mới).
 module.exports = function merge(link, rows, seen, now = Date.now()) {
-  return rows.map((r) => {
+  return rows.map((row0, i) => {
+    const r = row0.ts === null ? row0 : { ...row0, ts: row0.ts - i * 20 }; // cùng nhãn "6 giờ" thì giữ thứ tự của nền tảng
     const id = link.id + ':' + r.key;
     const old = seen.get(id);
     const changed = !old || old.preview !== r.preview || (r.unread && !old.unread);

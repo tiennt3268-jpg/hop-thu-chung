@@ -1,4 +1,4 @@
-const LABELS = { facebook: 'Messenger', zalo: 'Zalo', instagram: 'Instagram', threads: 'Threads', tiktok: 'TikTok', gmail: 'Gmail' };
+const LABELS = { facebook: 'Messenger', zalo: 'Zalo', whatsapp: 'WhatsApp', telegram: 'Telegram', wechat: 'WeChat', instagram: 'Instagram', threads: 'Threads', tiktok: 'TikTok', gmail: 'Gmail' };
 const $ = (id) => document.getElementById(id);
 
 // el('div.card', { title: 'x', onclick }, con1, 'chữ', ...)

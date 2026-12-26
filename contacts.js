@@ -60,4 +60,12 @@ function remove(list, id) {
   else if (c) list.splice(list.indexOf(c), 1);
 }
 
-module.exports = { create, absorb, save, update, join, split, remove };
+// Bản 1.1 ghép nhầm giờ vào tên ("Lan 6 giờ"). Bỏ các liên hệ hỏng chưa được sửa tay (lượt quét sau tự thêm lại), còn lại thì sửa tên.
+const AGO = / \d+ (giây|phút|giờ|ngày|tuần|tháng|năm)(?=\||$)/;
+const tidy = (text) => text.replace(AGO, '');
+function repair(list) {
+  return list.filter((c) => !(AGO.test(c.name) && c.accounts.length === 1 && !c.phone && !c.email && !c.note))
+    .map((c) => ({ ...c, name: tidy(c.name), accounts: c.accounts.map((a) => ({ ...a, id: tidy(a.id), name: tidy(a.name) })) }));
+}
+
+module.exports = { tidy, repair, create, absorb, save, update, join, split, remove };

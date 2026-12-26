@@ -1,4 +1,4 @@
-let state, drawn = {}, picks = null, known = new Set(), contactId = '', query = '', contactFilter = '';
+let state, drawn = {}, picks = null, known = new Set(), contactId = '', ticked = new Set(), query = '', contactFilter = '';
 
 // Chỉ vẽ lại một vùng khi dữ liệu của vùng đó đổi, để không mất chữ đang gõ.
 function draw(node, deps, build) {
@@ -73,7 +73,7 @@ function authView() {
   again.oninput = () => again.setCustomValidity('');
   setTimeout(() => (fresh ? name : pass).focus());
   return el('div.split', {}, el('div.brand', {}, el('img', { src: 'assets/logo-mark.svg', alt: 'Hộp Thư Chung' }), el('h1', {}, 'Mọi tin nhắn, một màn hình'),
-    el('p', {}, 'Messenger, Zalo, Instagram, Threads, TikTok và Gmail.')), form);
+    el('p', {}, 'Messenger, Zalo, WhatsApp, Telegram, WeChat, Instagram, Threads, TikTok và Gmail.')), form);
 }
 
 const unreadOf = (id) => state.rows.filter((r) => r.unread && (!id || r.link === id)).length;
@@ -157,10 +157,20 @@ function contactForm(c, inContacts) {
 }
 
 function contactsView() {
+  const typing = document.activeElement?.type === 'search'; // vẽ lại lúc đang gõ thì trả con trỏ về ô tìm
   const search = el('input', { type: 'search', value: query, placeholder: 'Tìm tên, số, nhãn', 'aria-label': 'Tìm liên hệ', oninput: () => { query = search.value; fill(); } });
   const sel = el('select', { 'aria-label': 'Lọc theo nền tảng', onchange: () => { contactFilter = sel.value; fill(); } }, el('option', { value: '' }, 'Mọi nền tảng'), Object.entries(LABELS).map(([k, v]) => el('option', { value: k }, v)));
   sel.value = contactFilter;
   const body = el('tbody'), detail = el('section.detail');
+  const all = el('input', { type: 'checkbox', 'aria-label': 'Chọn tất cả liên hệ đang hiện', onchange: () => { shown.forEach((c) => ticked[all.checked ? 'add' : 'delete'](c.id)); fill(); } });
+  const bulk = btn('', () => { if (confirm(`Xóa ${ticked.size} liên hệ khỏi danh bạ? Tin nhắn trên nền tảng không bị ảnh hưởng.`)) { const ids = [...ticked]; ticked.clear(); api.removeContact(ids); } }, '.ghost.danger');
+  let shown = [];
+  ticked = new Set(live().map((c) => c.id).filter((id) => ticked.has(id)));
+  const count = () => {
+    bulk.hidden = !ticked.size;
+    bulk.textContent = `Xóa ${ticked.size} liên hệ`;
+    all.checked = shown.length > 0 && shown.every((c) => ticked.has(c.id));
+  };
   const show = () => {
     const c = live().find((x) => x.id === contactId);
     detail.replaceChildren(...(c ? [el('h2', {}, c.name), contactForm(c, true), btn('Xóa khỏi danh bạ', () => { if (confirm(`Xóa ${c.name} khỏi danh bạ?`)) api.removeContact(c.id); }, '.link.danger')] : [el('p.dim', {}, 'Chọn một liên hệ để xem và sửa.')]));
@@ -168,16 +178,23 @@ function contactsView() {
   const fill = () => {
     const q = fold(query);
     const list = live().filter((c) => (!contactFilter || c.accounts.some((a) => a.platform === contactFilter)) && fold([c.name, c.phone, c.email, ...labelsOf(c)].join(' ')).includes(q)).sort((a, b) => a.name.localeCompare(b.name, 'vi'));
+    // Chỉ giữ dấu chọn của người đang hiện, để không xóa nhầm người đã bị bộ lọc ẩn đi.
+    shown = list;
+    ticked = new Set(list.map((c) => c.id).filter((id) => ticked.has(id)));
+    count();
+    const tick = (c) => { const b = el('input', { type: 'checkbox', checked: ticked.has(c.id), 'aria-label': 'Chọn ' + c.name, onchange: () => { ticked[b.checked ? 'add' : 'delete'](c.id); count(); } }); return b; };
     body.replaceChildren(...list.map((c) => el('tr', { 'aria-selected': String(c.id === contactId) },
+      el('td', {}, tick(c)),
       el('td', {}, el('button.who', { type: 'button', onclick: () => { contactId = c.id; fill(); show(); } }, avatar(c.name, c.accounts.map((a) => rowOf(a.id)?.avatar).find(Boolean), c.accounts.map((a) => rowOf(a.id)?.faces).find((f) => f?.length)), c.name)),
       el('td', {}, el('span.icons', { title: c.accounts.map(ownLabel).join(', ') }, [...new Set(c.accounts.map((a) => a.platform))].map(icon), el('small', {}, c.accounts.map((a) => via(state.links, a.id)).filter(Boolean).join(', ')))),
       el('td', {}, labelsOf(c).map(tagChip)), el('td', {}, c.phone))));
-    if (!list.length) body.append(el('tr', {}, el('td.dim', { colSpan: 4 }, live().length ? 'Không có liên hệ phù hợp.' : 'Danh bạ tự thêm người khi app đọc được hội thoại.')));
+    if (!list.length) body.append(el('tr', {}, el('td.dim', { colSpan: 5 }, live().length ? 'Không có liên hệ phù hợp.' : 'Danh bạ tự thêm người khi app đọc được hội thoại.')));
   };
   fill(); show();
+  if (typing) setTimeout(() => search.focus());
   return el('div.sheet', {},
-    title('Danh bạ', `${live().length} liên hệ`, search, sel, btn('Thêm liên hệ', async () => { contactId = await api.newContact(); drawn.view = ''; render(); }, '.primary')),
-    el('div.book', {}, el('div.scroll', {}, el('table.people', {}, el('thead', {}, el('tr', {}, ['Tên', 'Nền tảng', 'Nhãn', 'Điện thoại'].map((h) => el('th', {}, h)))), body)), detail));
+    title('Danh bạ', `${live().length} liên hệ`, bulk, search, sel, btn('Thêm liên hệ', async () => { contactId = await api.newContact(); drawn.view = ''; render(); }, '.primary')),
+    el('div.book', {}, el('div.scroll', {}, el('table.people', {}, el('thead', {}, el('tr', {}, el('th', {}, all), ['Tên', 'Nền tảng', 'Nhãn', 'Điện thoại'].map((h) => el('th', {}, h)))), body)), detail));
 }
 
 function templatesView() {
@@ -295,7 +312,7 @@ function render() {
   const shape = s.contacts.map((c) => [c.id, c.hidden, c.accounts]);
   if (s.section === 'home') draw($('view'), ['home', s.links, s.rows, s.name, live().length], homeView);
   else if (s.section === 'overview') draw($('view'), ['overview', s.links, s.rows, live().length], overviewView);
-  else if (s.section === 'contacts') draw($('view'), ['contacts', shape, s.labels, s.rows.map((r) => r.labels.length && [r.id, r.labels])], contactsView);
+  else if (s.section === 'contacts') draw($('view'), ['contacts', shape, s.labels, s.rows.map((r) => r.labels.length && [r.id, r.labels]), s.rows.filter((r) => r.avatar || r.faces?.length).length], contactsView);
   else if (s.section === 'templates') draw($('view'), ['templates', s.templates], templatesView);
   else if (s.section === 'auto') {
     draw($('view'), ['auto'], autoView);

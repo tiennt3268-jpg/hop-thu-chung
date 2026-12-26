@@ -10,12 +10,15 @@ const autoLib = require('./auto');
 const PLATFORMS = {
   facebook: 'https://www.facebook.com/messages/',
   zalo: 'https://chat.zalo.me/',
+  whatsapp: 'https://web.whatsapp.com/',
+  telegram: 'https://web.telegram.org/a/',
+  wechat: 'https://wx.qq.com/',
   instagram: 'https://www.instagram.com/direct/inbox/',
   threads: 'https://www.threads.com/messages',
   tiktok: 'https://www.tiktok.com/messages',
   gmail: 'https://accounts.google.com/ServiceLogin?service=mail&continue=https%3A%2F%2Fmail.google.com%2Fmail%2Fu%2F0%2F%23inbox',
 };
-const LABELS = { facebook: 'Messenger', zalo: 'Zalo', instagram: 'Instagram', threads: 'Threads', tiktok: 'TikTok', gmail: 'Gmail' };
+const LABELS = { facebook: 'Messenger', zalo: 'Zalo', whatsapp: 'WhatsApp', telegram: 'Telegram', wechat: 'WeChat', instagram: 'Instagram', threads: 'Threads', tiktok: 'TikTok', gmail: 'Gmail' };
 const HEADER_H = 56, RAIL_W = 72, LIST_W = 340, PANEL_W = 310; // khớp với style.css
 const SCAN = fs.readFileSync(path.join(__dirname, 'scan.js'), 'utf8');
 
@@ -52,7 +55,7 @@ const linkIdOf = (id) => id.split(':')[0];
 const linkOf = (id) => links.find((l) => l.id === id);
 const nameOf = (l) => l.label || (l.user ? `${LABELS[l.platform]} · ${l.user}` : l.base);
 const personOf = (row) => (row.email ? row.link + ':' + row.email : row.id);
-const storeLinks = () => store('settings', { links });
+const storeLinks = () => store('settings', { links, tidied: true });
 const touchID = () => process.platform === 'darwin' && systemPreferences.canPromptTouchID();
 
 const inPage = (link, call) =>
@@ -66,7 +69,8 @@ function layout() {
   for (const p in views) {
     if (section === 'page' && active?.link === p) views[p].setBounds({ x: RAIL_W, y: HEADER_H, width: width - RAIL_W, height: h });
     // Đẩy cột danh sách gốc của nền tảng xuống dưới danh sách chung.
-    else views[p].setBounds({ x: left - state[p].right, y: HEADER_H, width: width - left - (panel ? PANEL_W : 0) + state[p].right, height: h });
+    // Chưa biết cột đó rộng bao nhiêu thì cứ cấp dư, vì khung hẹp làm Facebook thu danh sách thành cột ảnh và không đọc được.
+    else views[p].setBounds({ x: left - state[p].right, y: HEADER_H, width: width - left - (panel ? PANEL_W : 0) + (state[p].right || 420), height: h });
   }
 }
 
@@ -319,7 +323,7 @@ function picture(url, ses) {
   if (!pictures.has(url)) {
     if (pictures.size > 1000) pictures.clear();
     pictures.set(url, '');
-    ses.fetch(url).then(async (res) => {
+    ses.fetch(url, { credentials: 'include' }).then(async (res) => {
       const type = (res.headers.get('content-type') || '').split(';')[0].replace('image/jpg', 'image/jpeg'), buf = Buffer.from(await res.arrayBuffer());
       const ok = res.ok && /^image\/(jpeg|png|webp|gif|avif)$/.test(type);
       if (!ok) throw new Error(`${res.status} ${type}`); // Zalo ghi image/jpg, không đúng chuẩn
@@ -358,6 +362,17 @@ async function poll(link, view) {
       s.user = user;
       if (user && user !== link.user) { link.user = user; storeLinks(); }
     }
+    if (!res.rows.length && s.user) {
+      s.empty = (s.empty || 0) + 1;
+      // Đăng nhập xong nền tảng có thể đưa về trang chủ (bảng tin Facebook): tự chuyển sang trang tin nhắn, chỉ một lần.
+      const want = new URL(PLATFORMS[link.platform]);
+      if (s.empty === 3 && !s.sent && link.platform === 'facebook' && !new URL(view.webContents.getURL()).pathname.startsWith(want.pathname)) {
+        s.sent = true;
+        s.empty = 0;
+        view.webContents.loadURL(want.href).catch(() => {});
+      }
+      if (s.empty === 8) saveSkeleton(link.id).catch(() => {}); // để có dữ liệu sửa lỗi; chữ trong trang đã được che
+    } else s.empty = 0;
     s.me ||= await inPage(link.id, `myPicture(${JSON.stringify(link.platform)})`);
     if (views[link.id] !== view) return;
     syncAvatar();
@@ -388,7 +403,7 @@ function notify(row) {
 function openLink(link) {
   const { id, platform } = link;
   const ses = session.fromPartition('persist:' + id);
-  ses.setPermissionRequestHandler((_wc, perm, cb) => cb(['clipboard-sanitized-write', 'fullscreen'].includes(perm)));
+  ses.setPermissionRequestHandler((_wc, perm, cb) => cb(['clipboard-sanitized-write', 'fullscreen', 'persistent-storage'].includes(perm)));
   const view = views[id] = new WebContentsView({ webPreferences: { session: ses, backgroundThrottling: false } });
   state[id] = { rows: [], right: 0, ready: false, user: '', me: '' };
   const wc = view.webContents;
@@ -614,15 +629,14 @@ for (const [ch, fn] of Object.entries({
   updateContact: (c) => contactsLib.update(contacts, c),
   joinContacts: (a) => contactsLib.join(contacts, a),
   splitContact: (a) => contactsLib.split(contacts, a),
-  removeContact: (id) => contactsLib.remove(contacts, id),
+  removeContact: (ids) => [ids].flat().forEach((id) => contactsLib.remove(contacts, id)),
 })) on(ch, (arg) => { const out = fn(arg); store('contacts', contacts); push(); return out; });
 
-async function saveSkeleton() {
-  if (!active) return dialog.showMessageBox(win, { message: 'Hãy mở trang của một nền tảng trước.' });
-  const file = path.join(app.getPath('userData'), 'debug', linkOf(active.link).platform + '.txt');
+async function saveSkeleton(link) {
+  const file = path.join(app.getPath('userData'), 'debug', linkOf(link).platform + '.txt');
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, await inPage(active.link, 'skeleton()'));
-  shell.showItemInFolder(file);
+  fs.writeFileSync(file, await inPage(link, 'location.pathname.replace(/\\d/g, "0") + " " + innerWidth + "\\n" + skeleton()'));
+  return file;
 }
 
 if (process.platform === 'win32') app.setAppUserModelId('local.hopthuchung'); // Windows cần mã này để hiện thông báo
@@ -634,17 +648,25 @@ else {
     account = load('account', null);
     contacts = load('contacts', []);
     templates = load('templates', ['Chào bạn, mình nhận được tin rồi nhé!', 'Mình đang bận, lát mình trả lời bạn sau nha.', 'Cảm ơn bạn nhiều!']);
-    links = load('settings', {}).links || [];
+    const settings = load('settings', {});
+    links = settings.links || [];
     marks = load('marks', { labels: ['Công việc', 'Gia đình', 'Bạn bè', 'Trả lời sau'], rows: {} });
     schedule = load('schedule', []);
     for (const s of schedule) if (s.status === 'sending') Object.assign(s, { status: 'failed', error: 'App tắt giữa lúc gửi. Hãy kiểm tra hội thoại trước khi gửi lại.' });
+    if (links.length && !settings.tidied) {
+      contacts = contactsLib.repair(contacts);
+      marks.rows = Object.fromEntries(Object.entries(marks.rows).map(([id, m]) => [contactsLib.tidy(id), { ...m, name: contactsLib.tidy(m.name) }]));
+      for (const s of schedule) Object.assign(s, { to: contactsLib.tidy(s.to), name: contactsLib.tidy(s.name) });
+      store('contacts', contacts); store('marks', marks); store('schedule', schedule);
+      storeLinks();
+    }
     auto = { ...autoLib.DEFAULTS, ...load('auto', {}) };
     autoSent = load('autosent', {});
     Menu.setApplicationMenu(Menu.buildFromTemplate([
       { role: 'appMenu' }, { role: 'editMenu' },
       { label: 'Công cụ', submenu: [
         { label: 'Tải lại nền tảng đang mở', accelerator: 'CmdOrCtrl+R', click: () => active && views[active.link].webContents.reload() },
-        { label: 'Lưu cấu trúc trang để sửa lỗi (đã che chữ)', click: saveSkeleton },
+        { label: 'Lưu cấu trúc trang để sửa lỗi (đã che chữ)', click: async () => { if (active) shell.showItemInFolder(await saveSkeleton(active.link)); else dialog.showMessageBox(win, { message: 'Hãy mở trang của một nền tảng trước.' }); } },
       ] },
       { role: 'windowMenu' },
     ]));

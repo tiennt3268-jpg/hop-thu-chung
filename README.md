@@ -2,7 +2,7 @@
 
 <img src="assets/logo-app.png" width="120" alt="Logo Hộp Thư Chung">
 
-Đọc và trả lời tin nhắn Messenger, Zalo, Instagram, Threads, TikTok và Gmail trên một màn hình. Dùng cho mục đích cá nhân.
+Đọc và trả lời tin nhắn Messenger, Zalo, WhatsApp, Telegram, WeChat, Instagram, Threads, TikTok và Gmail trên một màn hình. Dùng cho mục đích cá nhân.
 
 ## Cài đặt
 
@@ -47,7 +47,7 @@ Hai chức năng tự gửi chỉ chạy khi app đang mở, tài khoản đang 
 
 **Câu mẫu.** Soạn ở mục **Câu mẫu**. Khi đang chat, bấm một câu ở khung bên phải để chèn vào ô nhập, rồi tự nhấn gửi. Với Gmail, bấm Trả lời trước.
 
-**Danh bạ.** App tự thêm người từ các hội thoại. Chọn một người để ghi số điện thoại, ghi chú, gắn nhãn, hoặc gộp các tài khoản của cùng một người. Người gửi Gmail phải bấm **Lưu vào danh bạ**.
+**Danh bạ.** App tự thêm người từ các hội thoại. Chọn một người để ghi số điện thoại, ghi chú, gắn nhãn, hoặc gộp các tài khoản của cùng một người. Đánh dấu nhiều người rồi bấm **Xóa** để xóa hàng loạt. Người gửi Gmail phải bấm **Lưu vào danh bạ**.
 
 **Khóa app.** App hỏi mật khẩu mỗi khi mở, hỏi mã PIN sau 5 phút không dùng, và hỏi lại mật khẩu sau 8 giờ. Bấm ảnh đại diện ở góc trái để đổi các mốc này.
 
@@ -63,6 +63,8 @@ Hai chức năng tự gửi chỉ chạy khi app đang mở, tài khoản đang 
 
 - **Đã đăng nhập mà vẫn báo "Cần đăng nhập".** Bấm **Đăng nhập** để mở trang đó, chờ vài giây. Nếu không được, vào menu **Công cụ > Lưu cấu trúc trang để sửa lỗi**. File lưu ra đã che chữ hiển thị trên trang.
 - **Google không cho đăng nhập Gmail.** Google có thể chặn đăng nhập trong app dạng này.
+- **WeChat không cho đăng nhập.** WeChat chặn bản web với nhiều tài khoản, nhất là tài khoản mới. App không bỏ qua được giới hạn này.
+- **WhatsApp, Telegram, WeChat đăng nhập bằng mã QR.** Mở app đó trên điện thoại, vào phần thiết bị liên kết rồi quét mã.
 - **Threads không có tin nhắn.** Tài khoản của bạn có thể chưa được mở tin nhắn trên web.
 - **Zalo trên máy tính bị đăng xuất.** Zalo có thể không cho dùng cùng lúc bản máy tính và bản web.
 

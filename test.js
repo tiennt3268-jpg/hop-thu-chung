@@ -129,6 +129,7 @@ async function run() {
     ['facebook', '<script type="application/json">["CurrentUserInitialData",[],{"USER_ID":"1","NAME":"Lan Nguy\\u1ec5n"},1]</script>', 'Lan Nguyễn'],
     ['facebook', '<script type="application/json">["CurrentUserInitialData",[],{"USER_ID":"0","NAME":""},1]</script>', ''],
     ['instagram', nav('lan.ng', `<img src="${PX}" width="24" height="24">`), '@lan.ng'], ['threads', nav('@lan.ng', '<svg width="24" height="24"></svg>'), '@lan.ng'],
+    ['wechat', '<div class="header"><span class="display_name">Lan</span></div>', 'Lan'],
     ['tiktok', '<a data-e2e="nav-profile" href="/@lan.ng?lang=vi">Hồ sơ</a>', '@lan.ng'],
   ]) {
     await load(html);
@@ -139,6 +140,25 @@ async function run() {
   assert.ok(await run('focusComposer()'));
   await w.webContents.insertText('Chào bạn, "mẫu" 😀');
   assert.equal(await w.webContents.executeJavaScript('c.textContent'), 'Chào bạn, "mẫu" 😀');
+  assert.equal(parseTime('Thứ Hai', now), now - 5 * 24 * H);
+  assert.equal(parseTime('24.12.2025', now), +new Date(2025, 11, 24));
+  const line = (name, time, pre, badge) => `<div style="flex:1"><div style="display:flex;justify-content:space-between"><span>${name}</span><span>${time}</span></div><div style="display:flex;justify-content:space-between"><span>${pre}</span>${badge ? `<span style="background:green">${badge}</span>` : ''}</div></div>`;
+  const pic = `<img src="${PX}" style="width:48px;height:48px;margin:0 12px">`, flex = 'style="display:flex;width:320px;height:72px"';
+  await load(wrap(`<div id="pane-side"><div role="row"><div role="listitem" ${flex}>${pic}${line('Hoa', 'Thứ Hai', 'Alo', 2)}</div></div></div>`));
+  assert.deepEqual((await run('scan("whatsapp")')).rows.map((x) => [x.name, x.preview, x.time, x.unread]), [['Hoa', 'Alo', 'Thứ Hai', true]]);
+  await load(wrap(`<div class="chat-list">${['-100123', '456'].map((id) => `<div class="ListItem"><a href="#${id}" ${flex}>${pic}${line('Hoa', '10:45', 'Alo')}</a></div>`).join('')}</div>`));
+  assert.deepEqual((await run('scan("telegram")')).rows.map((x) => x.key.split('#')[1]), ['-100123', '456']); // trùng tên vẫn phân biệt được
+  await load(wrap(`<div class="chat_item" style="position:relative;width:280px;height:64px"><div style="float:right"><p style="margin:0">10:45</p></div><div style="float:left;width:80px"><img src="${PX}" width="40" height="40"><i class="icon web_wechat_reddot_middle" style="position:absolute;left:35px;top:0">2</i></div><h3 style="margin:0;font:inherit">Hoa</h3><p style="margin:0">Alo</p></div>`));
+  assert.deepEqual((await run('scan("wechat")')).rows.map((x) => [x.name, x.preview, x.time, x.unread]), [['Hoa', 'Alo', '10:45', true]]);
+
+  // Zalo thật tách "6" và " giờ" thành hai mẩu chữ.
+  await load(wrap(zalo('Dad', 'Chiều nay', '6<!-- --> giờ') + zalo('Mẹ', 'Sao', '6<!-- --> giờ') + zalo('An', 'hi', '7<!-- --> phút')));
+  r = await run('scan("zalo")');
+  assert.deepEqual(r.rows.map((x) => [x.name, x.time]), [['Dad', '6 giờ'], ['Mẹ', '6 giờ'], ['An', '7 phút']]);
+  assert.deepEqual(merge({ id: 'z', platform: 'zalo' }, r.rows, new Map()).sort((a, b) => b.ts - a.ts).map((x) => x.name), ['An', 'Dad', 'Mẹ']);
+  const bad = (name, more) => ({ id: name, name, phone: '', email: '', note: '', accounts: [{ id: `z:${name}|/a.jpg`, platform: 'zalo', name }], ...more });
+  assert.deepEqual(contacts.repair([bad('Dad 6 giờ'), bad('Mẹ 13 giờ', { phone: '1' }), bad('Tour 5')]).map((c) => [c.name, c.accounts[0].id]), [['Mẹ', 'z:Mẹ|/a.jpg'], ['Tour 5', 'z:Tour 5|/a.jpg']]);
+
   // Nhóm ghép ảnh, ảnh của chính mình, thanh quảng cáo, tên có emoji.
   const mini = (n) => `<img src="https://a.invalid/${n}.jpg" style="width:22px;height:22px">`;
   await load(wrap(face(`<div style="width:48px;height:48px">${mini(1)}${mini(2)}</div>`)) + `<div class="nav__tabs__zalo"><div id="avatar"><img src="https://a.invalid/me.jpg"></div></div>`);

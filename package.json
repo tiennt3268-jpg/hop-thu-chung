@@ -1,7 +1,7 @@
 {
   "name": "hop-thu-chung",
   "productName": "Hop Thu Chung",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "private": true,
   "main": "main.js",
   "scripts": {
@@ -14,7 +14,7 @@
   "devDependencies": {
     "electron": "45.8.2"
   },
-  "description": "Gom tin nhắn Messenger, Zalo, Instagram, Threads, TikTok và Gmail vào một màn hình",
+  "description": "Gom tin nhắn Messenger, Zalo, WhatsApp, Telegram, WeChat, Instagram, Threads, TikTok và Gmail vào một màn hình",
   "author": "Tien Ngo",
   "build": {
     "appId": "local.hopthuchung",

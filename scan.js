@@ -4,6 +4,9 @@ const ROW_SELECTORS = {
   zalo: '.conv-item',
   facebook: 'a[href*="/messages/t/"], a[href*="/messages/e2ee/t/"]',
   tiktok: '[data-e2e="chat-list-item"]',
+  whatsapp: '#pane-side [role="listitem"], #pane-side [role="row"]',
+  telegram: '.chat-list .ListItem',
+  wechat: '.chat_item',
 };
 
 // Trả về mốc thời gian (ms) từ nhãn như "5 phút", "2h", "Hôm qua", "10:45", "24/12"; null nếu không phải nhãn giờ.
@@ -45,6 +48,10 @@ function parseTime(raw, now = Date.now()) {
     const t = +new Date(d.getFullYear(), m[2] - 1, m[1]);
     return t > now ? +new Date(d.getFullYear() - 1, m[2] - 1, m[1]) : t;
   }
+  m = s.match(/^(\d{1,2})\.(\d{1,2})\.(\d{2,4})$/); // Telegram
+  if (m && +m[1] && m[1] <= 31 && +m[2] && m[2] <= 12) return +new Date((+m[3] % 100) + 2000, m[2] - 1, m[1]);
+  const full = ['chủ nhật|sunday', 'thứ hai|monday', 'thứ ba|tuesday', 'thứ tư|wednesday', 'thứ năm|thursday', 'thứ sáu|friday', 'thứ bảy|saturday'].findIndex((d) => d.split('|').includes(s));
+  if (full >= 0) return now - (((d.getDay() - full + 7) % 7) || 7) * DAY;
   m = s.match(/^(?:(cn|chủ nhật|sun)|(?:t|th|thứ)\s?([2-7])|(mon|tue|wed|thu|fri|sat))$/);
   if (m) {
     const wd = m[1] ? 0 : m[2] ? m[2] - 1 : ['', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'].indexOf(m[3]);
@@ -67,17 +74,37 @@ function tokens(row) {
       r = range.getBoundingClientRect();
       el = n.parentElement;
       if (el.getBoundingClientRect().width <= 2) continue; // chữ chỉ dành cho trình đọc màn hình
+      // React tách "6 giờ" thành hai mẩu "6" và " giờ" trong cùng một thẻ: ghép lại.
+      const last = out.at(-1);
+      if (last?.raw && last.el === el && Math.abs(last.top - r.top - r.height / 2) < 4) {
+        last.raw += n.data;
+        last.text = last.raw.replace(/\s+/g, ' ').trim();
+        continue;
+      }
     } else if (n.tagName === 'IMG' && n.alt && n.clientHeight && n.clientHeight <= 24) {
       text = n.alt; r = n.getBoundingClientRect(); el = n;
     } else continue;
     if (r.width < 1 || r.right <= box.left + 68) continue; // bỏ chữ nằm trong ảnh đại diện
-    out.push({ text, el, top: r.top + r.height / 2 });
+    out.push({ text, raw: n.data, el, top: r.top + r.height / 2, left: r.left });
   }
   return out;
 }
 
 const hasBackground = (el) => [el, el.parentElement].some((e) => !/^(transparent|rgba\(.*, 0\))$/.test(getComputedStyle(e).backgroundColor))
   && el.getBoundingClientRect().width < 40;
+
+// Ảnh blob: chỉ đọc được trong trang này, nên đổi sang data: (Telegram, WhatsApp).
+function blobData(url, row) {
+  const known = globalThis.hopThuPics ||= new Map();
+  if (known.has(url)) return known.get(url);
+  const img = [...row.querySelectorAll('img')].find((i) => (i.currentSrc || i.src) === url);
+  if (!img?.naturalWidth) return '';
+  const c = Object.assign(document.createElement('canvas'), { width: 96, height: 96 });
+  c.getContext('2d').drawImage(img, 0, 0, 96, 96);
+  if (known.size > 500) known.clear();
+  known.set(url, c.toDataURL('image/jpeg', 0.8));
+  return known.get(url);
+}
 
 // Ảnh đại diện có thể là <img>, <image> trong SVG hoặc ảnh nền CSS.
 function pictureOf(row) {
@@ -102,6 +129,8 @@ function facesOf(row) {
 
 function readRow(row) {
   let toks = tokens(row);
+  const wechat = row.matches('.chat_item'); // WeChat đặt giờ trước tên, số chưa đọc nằm trên ảnh
+  if (wechat) toks.sort((a, b) => (Math.abs(a.top - b.top) < 8 ? a.left - b.left : a.top - b.top));
   const badge = toks.find((t) => /^(\d{1,3}\+?|N)$/.test(t.text) && hasBackground(t.el));
   toks = toks.filter((t) => t !== badge && !/^[·•]$/.test(t.text));
   if (!toks.length) return null;
@@ -116,14 +145,16 @@ function readRow(row) {
   if (!name) return null;
   const label = (row.getAttribute('aria-label') || '') + ' ' + row.textContent + ' '
     + [...row.querySelectorAll('[aria-label]')].map((e) => e.getAttribute('aria-label')).join(' ');
-  const unread = !!badge || !!row.querySelector('[class*="conv-action__unread"]')
+  const unread = !!badge || !!row.querySelector('[class*="conv-action__unread"], [class*="web_wechat_reddot"]')
     || /unread message|tin nhắn chưa đọc/i.test(label)
     || (more.length > 0 && +getComputedStyle(more[0].el).fontWeight >= 600);
-  const avatar = pictureOf(row);
+  let avatar = pictureOf(row);
   const href = row.closest('a[href]')?.getAttribute('href') || row.querySelector('a[href]')?.getAttribute('href');
-  const avatarId = avatar.startsWith('http') ? new URL(avatar).pathname : '';
+  const avatarId = avatar.startsWith('http') && !wechat ? new URL(avatar).pathname : '';
+  if (avatar.startsWith('blob:')) avatar = blobData(avatar, row);
+  const at = href && new URL(href, location.href);
   return {
-    key: href ? new URL(href, location.href).pathname : name + '|' + avatarId,
+    key: at ? at.pathname + at.hash : name + '|' + avatarId,
     name, preview: join(more), time: time ? time.text.replace(/^[·•\s]+/, '') : '', ts: time ? parseTime(time.text) : null,
     unread, avatar: /^(https|data):/.test(avatar) ? avatar : '', faces: avatar ? [] : facesOf(row), el: row, nameEl: line[0].el,
   };
@@ -151,7 +182,7 @@ function guessRows() {
 
 function findRows(platform) {
   const sel = ROW_SELECTORS[platform];
-  const rows = sel ? [...document.querySelectorAll(sel)].filter((e) => e.getBoundingClientRect().height > 30).map(readRow).filter(Boolean) : [];
+  const rows = sel ? [...document.querySelectorAll(sel)].filter((e, _i, all) => e.getBoundingClientRect().height > 30 && !all.some((o) => o !== e && o.contains(e))).map(readRow).filter(Boolean) : [];
   return rows.length ? rows : guessRows();
 }
 
@@ -177,6 +208,14 @@ function openMail(hash) {
   return true;
 }
 
+// Telegram tự lưu tên và ảnh của bạn trong trang; chỉ lấy đúng ba mục này.
+function telegramMe() {
+  try {
+    const { firstName, lastName, avatarUri } = JSON.parse(localStorage.getItem('account' + (new URLSearchParams(location.search).get('account') || 1)));
+    return { firstName, lastName, avatarUri };
+  } catch { return {}; }
+}
+
 // Tên tài khoản đang đăng nhập; '' nếu chưa chắc chắn, để không ghi nhầm tên người đang chat.
 function whoami(platform) {
   const inScripts = (re) => {
@@ -195,6 +234,9 @@ function whoami(platform) {
     gmail: () => document.title.match(/.* - (\S+@\S+) - /)?.[1],
     facebook: () => inScripts(/"CurrentUserInitialData",\[\],\{[^{}]*?"NAME":"((?:[^"\\]|\\.)+)"/),
     zalo: () => document.querySelector('.nav__tabs__zalo') && document.title.match(/^(?:\(\d+\+?\)\s*)?Zalo - (?!Đăng nhập)(.+)$/)?.[1], // trang đăng nhập cũng có tiêu đề dạng này
+    whatsapp: () => { const m = localStorage.getItem('last-wid-md')?.match(/^"?(\d{6,15})[:@]/); return m && '+' + m[1]; },
+    telegram: () => { const a = telegramMe(); return [a.firstName, a.lastName].filter(Boolean).join(' '); },
+    wechat: () => document.querySelector('.header .display_name')?.textContent,
     instagram: () => inNav('a[href]:has(img)', /^\/([\w.]+)\/$/),
     threads: () => inNav('a[href]:has(svg)', /^\/@([\w.]+)\/?$/),
     tiktok: () => document.querySelector('[data-e2e="nav-profile"]')?.closest('a')?.getAttribute('href').match(/^\/(@[\w.]+)/)?.[1],
@@ -204,8 +246,11 @@ function whoami(platform) {
 
 // Ảnh đại diện của chính tài khoản đang đăng nhập; '' nếu nền tảng không hiện (Threads).
 function myPicture(platform) {
+  if (platform === 'telegram') return /^data:image\/(png|jpeg);/.test(telegramMe().avatarUri) ? telegramMe().avatarUri : '';
   const img = {
     zalo: () => document.querySelector('.nav__tabs__zalo [id*="avatar"] img, .nav__tabs__zalo img:not([class*="santa"])'),
+    whatsapp: () => [...document.querySelectorAll('header img')].find((i) => i.getBoundingClientRect().left < 64),
+    wechat: () => document.querySelector('.header .avatar img[src*="cgi-bin"]'),
     facebook: () => [...document.querySelectorAll('[role="banner"] image')].sort((a, b) => b.getBoundingClientRect().left - a.getBoundingClientRect().left)[0],
     instagram: () => [...document.querySelectorAll('a[href]:has(img)')].find((a) => { const r = a.getBoundingClientRect(); return r.width > 0 && r.left < 40; })?.querySelector('img'),
     tiktok: () => document.querySelector('[data-e2e="nav-profile"] img'),
@@ -287,12 +332,12 @@ function composer(name, listRight) {
 
 // Ô tìm kiếm của chính nền tảng; trang có nhiều ô thì lấy ô nằm thấp hơn (ô trên cùng của Facebook là tìm cả mạng).
 function focusSearch() {
-  const box = [...document.querySelectorAll('input')]
+  const box = [...document.querySelectorAll('input, [contenteditable="true"][role="textbox"]')]
     .map((el) => ({ el, r: el.getBoundingClientRect() }))
-    .filter(({ el, r }) => r.width > 60 && r.height > 10 && r.left < innerWidth / 2 && /tìm|search/i.test(el.placeholder + ' ' + el.getAttribute('aria-label')))
+    .filter(({ el, r }) => r.width > 60 && r.height > 10 && r.left < innerWidth / 2 && /tìm|search|搜索/i.test(el.placeholder + ' ' + el.getAttribute('aria-label')))
     .sort((a, b) => b.r.top - a.r.top)[0]?.el;
   box?.focus();
-  box?.select();
+  box?.select ? box.select() : box && getSelection().selectAllChildren(box);
   return !!box;
 }
 
