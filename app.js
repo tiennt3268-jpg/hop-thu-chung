@@ -1,4 +1,4 @@
-let state, drawn = {}, picks = null, known = new Set(), contactId = '', ticked = new Set(), query = '', contactFilter = '', mergeQuery = '', mergeLink = '', mergeFor = '', syncQuery = '', syncLink = '', syncTicks = new Set(), autoTab = 'jobs', jobId = '', jobLink = '', picking = ''; // picking: hội thoại đang mở danh sách câu mẫu
+let state, drawn = {}, picks = null, known = new Set(), contactId = '', ticked = new Set(), query = '', contactFilter = '', mergeQuery = '', mergeLink = '', mergeFor = '', mergePicks = new Set(), syncQuery = '', syncLink = '', syncTicks = new Set(), autoTab = 'jobs', jobId = '', jobLink = '', picking = ''; // picking: hội thoại đang mở danh sách câu mẫu
 
 // Chỉ vẽ lại một vùng khi dữ liệu của vùng đó đổi, để không mất chữ đang gõ.
 function draw(node, deps, build) {
@@ -231,8 +231,8 @@ function contactForm(c, inContacts) {
     el('h3', {}, 'Tài khoản'),
     c.accounts.map((a) => el('div.acc', {}, icon(a.platform), el('span', {}, a.name, via(state.links, a.id) && el('small', {}, 'Qua ' + via(state.links, a.id))), btn('Nhắn', () => api.open(a.id), '.link'),
       c.accounts.length > 1 && btn('Tách', () => api.splitContact({ id: c.id, account: a.id }), '.link'))),
-    !c.accounts.length && el('p.dim', {}, 'Chưa gắn với nền tảng nào. Gộp với một liên hệ có sẵn để nhắn từ đây.'),
-    live().length > 1 && btn('Gộp với liên hệ khác…', () => api.pickMerge(c.id), '.ghost.wide'));
+    !c.accounts.length && el('p.dim', {}, 'Chưa gắn với nền tảng nào. Gộp tài khoản vào đây để nhắn được.'),
+    btn('Gộp tài khoản khác vào đây…', () => api.pickMerge(c.id), '.ghost.wide'));
 }
 
 function waitingView() {
@@ -277,34 +277,46 @@ function syncBar() {
     el('button.primary', { type: 'button', disabled: !n, onclick: () => { const ids = [...syncTicks]; syncTicks.clear(); api.addPeople(ids); } }, n ? `Thêm ${n} liên hệ` : 'Thêm liên hệ')];
 }
 
+// Gộp: liên hệ mà bạn bấm Gộp là gốc, những người được đánh dấu sẽ nhập vào đó.
 function mergeView() {
-  const c = state.contacts.find((x) => x.id === state.merge);
-  const back = btn('Quay lại', () => api.endMerge(), '.ghost');
-  const opening = mergeFor !== state.merge;
-  if (opening) { mergeFor = state.merge; mergeQuery = mergeLink = ''; }
+  delete drawn.cands; delete drawn.mergeside;
+  const c = live().find((x) => x.id === state.merge), back = btn('Quay lại', () => api.endMerge(), '.ghost');
+  if (mergeFor !== state.merge) { mergeFor = state.merge; mergeQuery = mergeLink = ''; mergePicks = new Set(); }
   if (!c) return el('div.sheet', {}, title('Gộp liên hệ', 'Liên hệ này không còn trong danh bạ', back));
-  const typing = document.activeElement?.type === 'search', same = (o) => fold(o.name) === fold(c.name);
-  const search = el('input', { type: 'search', value: mergeQuery, placeholder: 'Tìm tên, điện thoại, email', 'aria-label': 'Tìm liên hệ để gộp', oninput: () => { mergeQuery = search.value; fill(); } });
-  const sel = el('select', { 'aria-label': 'Lọc theo tài khoản', onchange: () => { mergeLink = sel.value; fill(); } }, el('option', { value: '' }, 'Mọi tài khoản'), state.links.map((l) => el('option', { value: l.id }, l.label)));
+  const search = el('input', { type: 'search', value: mergeQuery, placeholder: 'Tìm tên, điện thoại, email', 'aria-label': 'Tìm người để gộp vào', oninput: () => { mergeQuery = search.value; render(); } });
+  const sel = el('select', { 'aria-label': 'Lọc theo tài khoản', onchange: () => { mergeLink = sel.value; render(); } }, el('option', { value: '' }, 'Mọi tài khoản'), state.links.map((l) => el('option', { value: l.id }, l.label)));
   sel.value = mergeLink;
-  const body = el('tbody'), linkOf = (a) => a.id.split(':')[0];
-  const mine = (a) => { const l = state.links.find((x) => x.id === linkOf(a)); return l ? l.short : 'Đã ngắt kết nối'; };
-  // Mỗi tài khoản của liên hệ là một dòng, cột nền tảng và cột tài khoản thẳng hàng nhau.
+  setTimeout(() => search.focus());
+  return el('div.sheet', {}, title(`Gộp vào ${c.name}`, 'Đánh dấu các tài khoản khác của cùng người này', search, sel, back),
+    el('div.book', {}, el('div.scroll', {}, el('table.people.merge', {}, el('thead', {}, el('tr', {}, el('th'), ['Tên', 'Nền tảng', 'Tài khoản của bạn', 'Liên lạc'].map((h) => el('th', {}, h)))), el('tbody', { id: 'cands' }))),
+      el('section.detail', { id: 'mergeside' })));
+}
+// Người có thể gộp vào gốc: liên hệ đã lưu, và người đã nhắn tin nhưng chưa lưu.
+const candidates = () => [...live().filter((o) => o.id !== state.merge), ...state.people.filter((p) => !contactOf(p.id)).map((p) => ({ ...p, stranger: true, accounts: [{ id: p.id, platform: p.platform, name: p.name }] }))];
+const candFace = (o) => (o.stranger ? avatar(o.name, o.avatar, o.faces) : faceOf(o));
+const mineOf = (a) => state.links.find((l) => l.id === a.id.split(':')[0])?.short || 'Đã ngắt kết nối';
+function mergeRows(root) {
+  const q = fold(mergeQuery.trim()), same = (o) => fold(o.name) === fold(root.name);
+  const list = candidates().filter((o) => (!mergeLink || o.accounts.some((a) => a.id.startsWith(mergeLink + ':'))) && fold([o.name, o.phone, o.email, ...o.accounts.map((a) => a.name)].filter(Boolean).join('\n')).includes(q))
+    .sort((a, b) => same(b) - same(a) || a.name.localeCompare(b.name, 'vi')); // người trùng tên lên đầu
+  // Mỗi tài khoản của một người là một dòng, cột nền tảng và cột tài khoản thẳng hàng nhau.
   const lines = (o, show) => el('td', {}, o.accounts.length ? o.accounts.map((a) => el('div.line', {}, show(a))) : el('div.line.dim', {}, 'Thêm tay'));
-  const fill = () => {
-    const q = fold(mergeQuery.trim());
-    const list = live().filter((o) => o !== c && (!mergeLink || o.accounts.some((a) => linkOf(a) === mergeLink)) && fold([o.name, o.phone, o.email, ...o.accounts.map((a) => a.name)].filter(Boolean).join('\n')).includes(q))
-      .sort((a, b) => same(b) - same(a) || a.name.localeCompare(b.name, 'vi')); // người trùng tên lên đầu
-    body.replaceChildren(...list.map((o) => el('tr', {},
-      el('td', {}, el('div.who', {}, faceOf(o), el('span.name', { title: o.name }, o.name), same(o) && el('small', {}, 'Trùng tên'))),
-      lines(o, (a) => [icon(a.platform), LABELS[a.platform]]), lines(o, mine), el('td', {}, o.phone), el('td', { title: o.email }, o.email),
-      el('td.right', {}, btn('Gộp', () => { if (confirm(`Gộp "${o.name}" vào "${c.name}"? Hai bên sẽ thành một liên hệ.`)) api.endMerge(o.id); }, '.ghost')))));
-    if (!list.length) body.append(el('tr', {}, el('td.dim', { colSpan: 6 }, 'Không có liên hệ phù hợp.')));
-  };
-  fill();
-  if (typing || opening) setTimeout(() => search.focus());
-  return el('div.sheet', {}, title(`Gộp với ${c.name}`, 'Chọn liên hệ là cùng một người', search, sel, back),
-    el('table.people.merge', {}, el('thead', {}, el('tr', {}, ['Tên', 'Nền tảng', 'Tài khoản của bạn', 'Điện thoại', 'Email', ''].map((h) => el('th', {}, h)))), body));
+  return list.length ? list.map((o) => {
+    const box = el('input', { type: 'checkbox', checked: mergePicks.has(o.id), 'aria-label': 'Chọn ' + o.name, onchange: () => { mergePicks[box.checked ? 'add' : 'delete'](o.id); render(); } });
+    return el('tr', { 'aria-selected': String(box.checked) }, el('td', {}, box),
+      el('td', {}, el('label.who', { onclick: () => box.click() }, candFace(o), el('span.name', { title: o.name }, o.name), same(o) && el('small', {}, 'Trùng tên'))),
+      lines(o, (a) => [icon(a.platform), LABELS[a.platform]]), lines(o, mineOf),
+      o.stranger ? el('td.dim', {}, o.email || 'Chưa lưu') : el('td', { title: [o.phone, o.email].filter(Boolean).join(' · ') }, o.phone && el('div.name', {}, o.phone), o.email && el('small.name', {}, o.email)));
+  }) : el('tr', {}, el('td.dim', { colSpan: 5 }, 'Không có ai phù hợp.'));
+}
+function mergeSide(root, picked) {
+  const accounts = (o) => o.accounts.map((a) => el('div.line', {}, icon(a.platform), el('span.name', {}, `${LABELS[a.platform]} · ${mineOf(a)}`)));
+  return [el('h2', {}, 'Liên hệ gốc'), el('div.hero', {}, faceOf(root), el('div', {}, el('b', {}, root.name), el('small', {}, 'Giữ nguyên tên và thông tin'))), accounts(root),
+    el('h2', {}, 'Được thêm vào gốc'),
+    picked.length ? picked.map((o) => el('div.join', {}, candFace(o), el('div', {}, el('b.name', {}, o.name), accounts(o)), btn('Bỏ', () => { mergePicks.delete(o.id); delete drawn.cands; render(); }, '.link')))
+      : el('p.dim', {}, 'Chưa chọn ai. Đánh dấu ở danh sách bên trái.'),
+    el('button.primary.wide', { type: 'button', disabled: !picked.length, onclick: () => api.endMerge([...mergePicks]) }, picked.length ? `Gộp ${picked.length} người vào ${root.name}` : 'Gộp vào gốc'),
+    el('p.dim', {}, 'Ô nào của gốc còn trống thì được điền thêm. Thông tin khác nhau được chép vào ghi chú của gốc.')];
 }
 
 function contactsView() {
@@ -599,7 +611,16 @@ function render() {
     draw($('found'), [list, shape, s.links.map((l) => l.short)], syncRows);
     draw($('syncbar'), [syncTicks.size, s.harvest], syncBar);
     $('syncall').checked = list.length > 0 && list.every((p) => syncTicks.has(p.id));
-  } else if (s.section === 'merge') draw($('view'), ['merge', s.merge, shape, s.links.map((l) => [l.id, l.label])], mergeView);
+  } else if (s.section === 'merge') {
+    const root = live().find((c) => c.id === s.merge);
+    draw($('view'), ['merge', s.merge, root?.name, s.links.map((l) => [l.id, l.label])], mergeView);
+    if (root) {
+      const all = candidates(), picked = all.filter((o) => mergePicks.has(o.id)); // người đã chọn vẫn giữ dù bộ lọc đang ẩn
+      mergePicks = new Set(picked.map((o) => o.id));
+      draw($('cands'), [all, root.name, s.links.map((l) => l.short), mergeQuery, mergeLink], () => mergeRows(root));
+      draw($('mergeside'), [root, picked], () => mergeSide(root, picked));
+    }
+  }
   else if (s.section === 'code') draw($('view'), ['code', s.code], codeView);
   else if (s.section === 'templates') draw($('view'), ['templates', s.templates], templatesView);
   else if (s.section === 'auto') {

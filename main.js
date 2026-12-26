@@ -1,4 +1,4 @@
-const { app, BaseWindow, WebContentsView, ipcMain, shell, session, Notification, Menu, dialog, systemPreferences, nativeImage } = require('electron');
+const { app, BaseWindow, WebContentsView, ipcMain, shell, session, Notification, Menu, dialog, systemPreferences, nativeImage, nativeTheme } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
@@ -192,7 +192,7 @@ function folk() {
     if (views[r.link] && !(byPerson.get(id)?.ts > r.ts)) byPerson.set(id, r);
   }
   // Ảnh đại diện tải xong làm đổi mã: cùng tên và cùng tin gần nhất là một người, lấy mã mới.
-  for (const [id, r] of byPerson) out.set(r.email ? id : [r.link, r.name, r.preview].join('\n'), { id, link: r.link, platform: r.platform, name: r.name, email: r.email, time: r.time, ts: r.ts, ...pics(r) });
+  for (const [id, r] of byPerson) out.set(r.email || !r.preview ? id : [r.link, r.name, r.preview].join('\n'), { id, link: r.link, platform: r.platform, name: r.name, email: r.email, time: r.time, ts: r.ts, ...pics(r) });
   return [...out.values()].sort((a, b) => b.ts - a.ts);
 }
 const pics = (r) => { const { avatar, faces } = withPictures(r, views[r.link].webContents.session); return { avatar, faces }; };
@@ -230,7 +230,7 @@ function push(quiet) {
     return;
   }
   const list = links.map((l) => ({ ...l, custom: l.label, label: nameOf(l), short: l.label || l.user || l.base, on: !!views[l.id], got: !!state[l.id]?.rows.length, ok: !!(state[l.id]?.rows.length || state[l.id]?.user) })).map((l) => ({ ...l, busy: l.on && !l.ok && state[l.id].misses < 3 }));
-  const msg = { section, code: section === 'code' ? code : '', username: account.username, email: account.email, phone: account.phone, birthday: account.birthday, address: account.address, work: account.work, merge: merging?.id, name: account.name, avatar: account.avatar, avatarAuto: account.avatarAuto !== false, pinAfter: account.pinAfter, passAfter: account.passAfter, active, waiting: waiting() ? { platform: linkOf(active.link).platform, name: section === 'chat' ? seen.get(active.id)?.name : '' } : null, shut: section === 'chat' && !!active && isShut(active.id), ghost: covered() && !isShut(active.id) ? history.get(active.id) || [] : null, panel, notice, rows, links: list, contacts, templates, labels: marks.labels, schedule, auto, people: ['sync', 'auto'].includes(section) ? folk() : [], harvest: harvest && { link: harvest.link, found: harvest.found } };
+  const msg = { section, code: section === 'code' ? code : '', username: account.username, email: account.email, phone: account.phone, birthday: account.birthday, address: account.address, work: account.work, merge: merging?.id, name: account.name, avatar: account.avatar, avatarAuto: account.avatarAuto !== false, pinAfter: account.pinAfter, passAfter: account.passAfter, active, waiting: waiting() ? { platform: linkOf(active.link).platform, name: section === 'chat' ? seen.get(active.id)?.name : '' } : null, shut: section === 'chat' && !!active && isShut(active.id), ghost: covered() && !isShut(active.id) ? history.get(active.id) || [] : null, panel, notice, rows, links: list, contacts, templates, labels: marks.labels, schedule, auto, people: ['sync', 'auto', 'merge'].includes(section) ? folk() : [], harvest: harvest && { link: harvest.link, found: harvest.found } };
   const now = JSON.stringify(msg);
   if (quiet === true && now === sent) return;
   sent = now;
@@ -686,12 +686,18 @@ on('updateProfile', ({ name, username, email, phone, birthday, address, work }) 
   push();
 });
 on('pickMerge', (id) => { merging = { id, back: [section, active] }; go('merge'); });
-on('endMerge', (other) => {
+on('endMerge', (picks = []) => {
   if (!merging) return;
   const { id, back: [next, target] } = merging;
   merging = null;
-  if (other) { contactsLib.join(contacts, { id, other }); store('contacts', contacts); }
-  go(next, target && views[target.link] ? target : null, other ? 'Đã gộp. Muốn tách ra, bấm Tách ở mục Tài khoản của liên hệ.' : '');
+  const root = contacts.find((c) => c.id === id), strangers = picks.length ? folk() : [];
+  for (const pick of root ? picks : []) { // người chưa lưu thì lưu trước rồi nhập vào gốc
+    const p = strangers.find((x) => x.id === pick);
+    if (p) contactsLib.save(contacts, { ...p, person: p.id });
+    contactsLib.join(contacts, { id, other: p ? contacts.find((c) => c.accounts.some((a) => a.id === pick)).id : pick });
+  }
+  if (picks.length) store('contacts', contacts);
+  go(next, target && views[target.link] ? target : null, root && picks.length ? `Đã gộp vào ${root.name}. Muốn tách ra, bấm Tách ở mục Tài khoản của liên hệ.` : '');
 });
 on('newCode', (current) => {
   if (!accountLib.check(account.pass, current)) { notice = 'Mật khẩu hiện tại chưa đúng.'; return push(); }
@@ -955,6 +961,7 @@ if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', () => { win?.show(); });
   app.on('window-all-closed', () => app.quit());
+  nativeTheme.themeSource = 'light'; // các trang nền tảng cũng theo, dù máy đang để chế độ tối
   app.whenReady().then(() => {
     account = load('account', null);
     contacts = load('contacts', []).filter((c) => !c.hidden); // bản trước 1.6 chỉ ẩn người đã xóa

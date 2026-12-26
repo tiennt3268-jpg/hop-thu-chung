@@ -66,7 +66,7 @@ function drawList() {
 const rowNode = (r) => el('li', {}, el('button.row' + (r.unread ? '.unread' : ''),
     { type: 'button', 'aria-current': String(state.active?.id === r.id), onclick: () => api.open(r.id), oncontextmenu: (e) => { e.preventDefault(); showMore({ id: r.id, y: e.clientY }); } },
     avatar(r.name, r.avatar, r.faces), el('span.name', {}, r.name), el('span.time', {}, r.pin && icon('pin'), r.star && icon('star'), r.pass && icon('lock'), r.ghost && icon('ghost'), r.mute && icon('mute'), r.time),
-    el('span.pre', {}, r.labels.map((l) => el('i.sq.c' + state.labels.indexOf(l) % 6, { title: l, role: 'img', 'aria-label': 'Nhãn ' + l })), r.preview), el('span.via', { title: state.links.find((l) => l.id === r.link)?.label || LABELS[r.platform] }, el('span', {}, via(state.links, r.link)), icon(r.platform))),
+    el('span.pre', {}, r.labels.map((l) => el('i.sq.c' + state.labels.indexOf(l) % 6, { title: l, role: 'img', 'aria-label': 'Nhãn ' + l })), r.preview || r.idle), el('span.via', { title: state.links.find((l) => l.id === r.link)?.label || LABELS[r.platform] }, el('span', {}, via(state.links, r.link)), icon(r.platform))),
   el('button.dots', { type: 'button', title: 'Tùy chọn', 'aria-label': 'Tùy chọn cho ' + r.name, 'aria-haspopup': 'menu', onclick: (e) => showMore(more?.id === r.id ? null : { id: r.id, y: e.currentTarget.getBoundingClientRect().bottom, keys: e.detail === 0 }) }, icon('more')));
 
 // Menu … của một hội thoại. Mọi dấu chỉ nằm trong app, không đổi gì trên nền tảng.

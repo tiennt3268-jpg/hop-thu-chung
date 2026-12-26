@@ -92,8 +92,9 @@ async function run() {
   assert.deepEqual(link([L(2, '', 'zalo-2')]), []);
   contacts.update(book, { id: book[0].id, phone: '1' });
   contacts.update(book, { id: book[1].id, phone: '2', banks: [{ bank: 'VCB', number: ' 0071 ' }, { bank: 'ACB', number: '' }] });
-  contacts.join(book, { id: book[0].id, other: book[1].id });
-  assert.ok(book.length === 1 && book[0].accounts.length === 2 && book[0].phone === '1' && book[0].note === '2');
+  contacts.update(book, { id: book[1].id, name: 'Lan kế toán', email: 'lan@c.vn' });
+  contacts.join(book, { id: book[0].id, other: book[1].id }); // người thứ nhất là gốc
+  assert.ok(book.length === 1 && book[0].accounts.length === 2 && book[0].name === 'Lan' && book[0].phone === '1' && book[0].email === 'lan@c.vn' && book[0].note === '2\nLan kế toán');
   assert.deepEqual(book[0].banks, [{ bank: 'VCB', number: '0071' }]);
   contacts.split(book, { id: book[0].id, account: 'facebook:/t/2' });
   assert.equal(book.length, 2);
@@ -127,6 +128,14 @@ async function run() {
   w.webContents.sendInputEvent({ type: 'mouseUp', ...at, button: 'left', clickCount: 1 });
   await new Promise((ok) => setTimeout(ok, 300));
   assert.equal(await w.webContents.executeJavaScript('document.title'), 'Tuấn');
+
+  // Instagram: dòng "Hoạt động 15 phút trước" không phải tin mới, giữ đúng vị trí của nó dù trạng thái đổi liên tục.
+  const memory = new Map(), order = async (status) => {
+    await load(wrap(row('div', 'role="button"', 'Tuấn', 'hey', '5m') + row('div', 'role="button"', 'Thảo', status, '') + row('div', 'role="button"', 'An', 'ok', '2h') + row('div', 'role="button"', 'Bình', 'ừ', '3h')));
+    return merge({ id: 'i', platform: 'instagram' }, (await run('scan("instagram")')).rows, memory).sort((a, b) => b.ts - a.ts).map((x) => [x.name, x.preview, x.idle]);
+  };
+  for (const status of ['Hoạt động 15 phút trước', 'Hoạt động 16 phút trước', 'Active 2h ago', 'Đang hoạt động']) assert.deepEqual(await order(status), [['Tuấn', 'hey', ''], ['Thảo', '', status], ['An', 'ok', ''], ['Bình', 'ừ', '']]);
+  assert.equal((await order('đang hoạt động tốt nha'))[0][0], 'Thảo'); // tin thật vừa đến thì vẫn lên đầu
 
   await load(`<table style="display:none"><tr class="zA zE"><td class="yW"><span>Phòng Đào tạo</span></td><td><span class="bog"><span data-legacy-thread-id="19ab">Lịch thi</span></span><span class="y2"> - Kính gửi</span></td><td class="xW"><span>10:30</span></td></tr></table>`);
   r = await run('scan("gmail")');

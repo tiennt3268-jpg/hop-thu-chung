@@ -20,7 +20,7 @@ function relink(rows, known, seen, moved) {
     const old = same.length === 1 && seen.get(same[0]);
     if (same.length !== 1 || (old && old.preview !== r.preview)) continue;
     // shortcut: mã cũ chưa thấy trong phiên này thì chỉ dựa vào tên, hai người trùng tên có thể nhầm; cần mã người dùng thật của nền tảng mới hết
-    moved(same[0], r.person, !!old);
+    moved(same[0], r.person, !!old && !!r.preview);
   }
 }
 
@@ -36,6 +36,7 @@ function update(list, { id, ...patch }) {
   c.name ||= c.accounts[0]?.name || 'Chưa đặt tên';
 }
 
+// a (id) là gốc: giữ tên và thông tin của a, b chỉ điền vào ô a còn trống.
 function join(list, { id, other }) {
   const a = list.find((c) => c.id === id), b = list.find((c) => c.id === other);
   if (!a || !b || a === b) return;
@@ -44,6 +45,7 @@ function join(list, { id, other }) {
   for (const f of DETAILS) a[f] ||= b[f] || '';
   // Hai giá trị khác nhau thì giữ giá trị bị thay trong ghi chú, không để mất.
   const lost = DETAILS.filter((f) => b[f] && b[f] !== a[f]).map((f) => b[f]);
+  if (b.name !== a.name && !b.accounts.some((x) => x.name === b.name)) lost.push(b.name); // tên bạn tự đặt cho b
   a.note = [a.note, b.note, ...lost].filter(Boolean).join('\n');
   list.splice(list.indexOf(b), 1);
 }

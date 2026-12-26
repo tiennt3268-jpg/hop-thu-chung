@@ -65,6 +65,9 @@ function parseTime(raw, now = Date.now()) {
   return null;
 }
 
+// Instagram thay tin gần nhất bằng trạng thái hoạt động ("Hoạt động 15 phút trước"): đây không phải tin nhắn.
+const PRESENCE = /^(đang hoạt động|hoạt động (.+ trước|hôm nay|hôm qua)|vừa hoạt động|active (now|today|yesterday|.+ ago))$/i;
+
 // Các mẩu chữ (và emoji dạng ảnh) nhìn thấy được trong một dòng hội thoại.
 function tokens(row) {
   const box = row.getBoundingClientRect(), out = [];
@@ -155,6 +158,7 @@ function readRow(row) {
   const join = (a) => a.map((t) => t.text).join(' ').replace(/\s+/g, ' ').trim();
   const name = join(line);
   if (!name) return null;
+  const said = join(more), idle = !time && PRESENCE.test(said) ? said : '';
   const label = (row.getAttribute('aria-label') || '') + ' ' + row.textContent + ' '
     + [...row.querySelectorAll('[aria-label]')].map((e) => e.getAttribute('aria-label')).join(' ');
   const unread = !!badge || !!row.querySelector('[class*="conv-action__unread"], [class*="web_wechat_reddot"]')
@@ -169,7 +173,7 @@ function readRow(row) {
   return {
     key: ownId(row) || (at ? at.pathname + at.hash : name + '|' + avatarId),
     email: row.matches('[data-convid]') ? row.querySelector('[title*="@"]')?.title.match(/[^\s<>()]+@[^\s<>()]+/)?.[0] : undefined,
-    name, preview: join(more), time: time ? time.text.replace(/^[·•\s]+/, '') : '', ts: time ? parseTime(time.text) : null,
+    name, idle, preview: idle ? '' : said, time: time ? time.text.replace(/^[·•\s]+/, '') : '', ts: time ? parseTime(time.text) : null,
     unread, avatar: /^(https|data):/.test(avatar) ? avatar : '', faces: avatar ? [] : facesOf(row), el: row, nameEl: line[0].el,
   };
 }
