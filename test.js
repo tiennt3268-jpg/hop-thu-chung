@@ -165,6 +165,9 @@ async function run() {
   r = await run('scan("zalo")');
   assert.deepEqual(r.rows.map((x) => [x.name, x.time]), [['Dad', '6 giờ'], ['Mẹ', '6 giờ'], ['An', '7 phút']]);
   assert.deepEqual(merge({ id: 'z', platform: 'zalo' }, r.rows, new Map()).sort((a, b) => b.ts - a.ts).map((x) => x.name), ['An', 'Dad', 'Mẹ']);
+  // Hoặc đặt trong hai thẻ riêng.
+  await load(wrap(zalo('Dad', 'Chiều nay', '<span>6</span><span> giờ</span>') + zalo('Lớp 12', 'Sao', '<span>12</span> <span>phút</span>')));
+  assert.deepEqual((await run('scan("zalo")')).rows.map((x) => [x.name, x.time, x.ts !== null]), [['Dad', '6 giờ', true], ['Lớp 12', '12 phút', true]]);
   const bad = (name, more) => ({ id: name, name, phone: '', email: '', note: '', accounts: [{ id: `z:${name}|/a.jpg`, platform: 'zalo', name }], ...more });
   assert.deepEqual(contacts.repair([bad('Dad 6 giờ'), bad('Mẹ 13 giờ', { phone: '1' }), bad('Tour 5')]).map((c) => [c.name, c.accounts[0].id]), [['Mẹ', 'z:Mẹ|/a.jpg'], ['Tour 5', 'z:Tour 5|/a.jpg']]);
 

@@ -39,7 +39,7 @@ Chỉ bỏ qua các cảnh báo này với file tải từ đúng trang này.
 
 **Nhắn tin.** Mục **Tin nhắn** gom mọi hội thoại, mới nhất ở trên. Bấm vào một người rồi nhắn ở khung giữa. Sticker và ảnh dùng được những gì bản web của nền tảng hỗ trợ.
 
-**Ghim, sao, chưa đọc, nhãn.** Bấm chuột phải vào một hội thoại, hoặc dùng các nút ở khung bên phải. Tạo và xóa nhãn ở khung bên phải. Các dấu này chỉ nằm trong app, không đồng bộ lên nền tảng.
+**Ghim, sao, chưa đọc, nhãn, tắt thông báo, ẩn.** Đưa chuột vào một hội thoại rồi bấm nút **…**, hoặc bấm chuột phải. Hội thoại đã ẩn nằm ở mục **Trò chuyện đã ẩn** của bộ lọc. Bạn cũng có thể dùng các nút ở khung bên phải. Tạo và xóa nhãn ở khung bên phải. Các dấu này chỉ nằm trong app, không đồng bộ lên nền tảng.
 
 **Tìm kiếm.** Ô tìm kiếm tìm theo tên, nhãn và tin mới nhất của mỗi hội thoại. Muốn tìm trong tin nhắn cũ, bấm một tài khoản ở cuối kết quả, app sẽ điền từ khóa vào ô tìm kiếm của chính nền tảng đó.
 
@@ -51,9 +51,11 @@ Hai chức năng tự gửi chỉ chạy khi app đang mở, tài khoản đang 
 
 **Câu mẫu.** Soạn ở mục **Câu mẫu**. Khi đang chat, bấm một câu ở khung bên phải để chèn vào ô nhập, rồi tự nhấn gửi. Với Gmail, bấm Trả lời trước.
 
-**Danh bạ.** App tự thêm người từ các hội thoại. Chọn một người để ghi số điện thoại, email, địa chỉ, mạng xã hội khác, công việc, sinh nhật, ghi chú, gắn nhãn, hoặc gộp các tài khoản của cùng một người. Đánh dấu nhiều người rồi bấm **Xóa** để xóa hàng loạt. Người gửi Gmail phải bấm **Lưu vào danh bạ**.
+**Ghost.** Bấm **…** rồi **Bật Ghost** để đọc tin của một người mà không báo đã xem. App không mở hội thoại đó trên nền tảng, chỉ hiện các tin đọc được từ danh sách kể từ lúc mở app, nên tin dài có thể bị cắt và nhiều tin đến cùng lúc có thể thiếu. Bấm **Mở để trả lời**, hẹn giờ gửi, hoặc tự mở hội thoại trong trang gốc thì nền tảng vẫn báo đã xem. App không tự động trả lời người đang để Ghost.
 
-**Khóa app.** App hỏi mật khẩu mỗi khi mở, hỏi mã PIN sau 5 phút không dùng, và hỏi lại mật khẩu sau 8 giờ. Bấm ảnh đại diện ở góc trái để đổi các mốc này.
+**Danh bạ.** App tự thêm người từ các hội thoại. Chọn một người để ghi số điện thoại, email, địa chỉ, mạng xã hội khác, công việc, sinh nhật, ghi chú, gắn nhãn. Bấm **Gộp với liên hệ khác…** để tìm và gộp các tài khoản của cùng một người. Đánh dấu nhiều người rồi bấm **Xóa** để xóa hàng loạt. Người gửi Gmail phải bấm **Lưu vào danh bạ**.
+
+**Khóa app.** App hỏi mật khẩu mỗi khi mở, hỏi mã PIN sau 5 phút không dùng, và hỏi lại mật khẩu sau 8 giờ. Bấm ảnh đại diện ở góc trái để mở màn Tài khoản: bên trái là thông tin cá nhân, bên phải là các mốc khóa, mật khẩu và mã PIN.
 
 ## Bảo mật và dữ liệu
 
@@ -91,3 +93,5 @@ Bản Windows 32-bit dùng Electron 43 vì các bản mới hơn không còn h�
 - `side.*`: thanh bên và danh sách chat. `app.*`: các màn hình còn lại. `style.css`: màu và font.
 
 Màu và font lấy từ bộ nhận diện UEH. App này là dự án cá nhân, không phải sản phẩm của UEH.
+
+Phát triển bởi Kenneth Tien Ngo · tiennt.working@gmail.com

@@ -21,7 +21,7 @@ const keepCode = (acc, code) => ({ ...acc, recovery: secret(codeText(code)) });
 const checkCode = (acc, code) => !!acc.recovery && check(acc.recovery, codeText(code));
 
 // Tạo mới (acc rỗng) hoặc sửa; trường để trống thì giữ nguyên. pinAfter tính bằng phút, passAfter bằng giờ, 0 là tắt.
-function change(acc, { name, username, email, phone, password, pin, pinAfter, passAfter, avatar }) {
+function change(acc, { name, username, email, phone, birthday, address, work, password, pin, pinAfter, passAfter, avatar }) {
   const out = { pinAfter: 5, passAfter: 8, ...acc };
   out.name = String(name || '').trim() || out.name;
   if (!out.name) throw new Error('Hãy nhập tên của bạn.');
@@ -34,6 +34,7 @@ function change(acc, { name, username, email, phone, password, pin, pinAfter, pa
     out[k] = k === 'phone' && String(v).trim() ? phoneOf(v) || '?' : plain(v);
     if (out[k] && !ok.test(out[k])) throw new Error(msg);
   }
+  for (const [k, v] of Object.entries({ birthday, address, work })) if (v !== undefined) out[k] = String(v).trim().slice(0, 200);
   if (password || !out.pass) {
     const missing = PASSWORD_RULES.filter(([, ok]) => !ok(String(password || ''))).map(([label]) => label.toLowerCase());
     if (missing.length) throw new Error(`Mật khẩu còn thiếu: ${missing.join(', ')}.`);

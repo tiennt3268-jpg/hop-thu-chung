@@ -47,6 +47,8 @@ input[type=checkbox]:checked { background: var(--blue); border-color: var(--blue
 .row:hover { background: #f5f9f9; } .row[aria-current=true] { background: var(--soft); } .row[aria-current=true] .pic { background: #fff; }
 .row .avatar { grid-row: span 2; } .row .name { align-self: end; font-size: 15px; } .row .pre { align-self: start; } .time { align-self: end; text-align: right; } .via { align-self: start; display: flex; justify-content: end; align-items: center; gap: 6px; font-size: 12px; color: var(--dim); } .via span:first-child { max-width: 100px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .via .logo { width: 16px; height: 16px; padding: 2px; }
 .time, .pre { color: var(--dim); font-size: 13px; } .name, .pre { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#list li { position: relative; } .more { position: absolute; right: 12px; top: 8px; width: 30px; height: 26px; padding: 0; display: grid; place-items: center; border: 1px solid var(--line); background: #fff; opacity: 0; } .more .icon { width: 16px; height: 16px; } li:hover > .more, .more:focus-visible { opacity: 1; } li:hover > .row .time { visibility: hidden; } .more:hover { border-color: var(--blue); color: var(--blue); }
+#rowmenu { position: absolute; z-index: 2; right: 12px; width: 230px; max-height: 100vh; overflow-y: auto; background: #fff; border: 1px solid var(--blue); } #rowmenu button { display: flex; align-items: center; gap: 10px; width: 100%; height: 38px; padding: 0 14px; border: 0; text-align: left; } #rowmenu button:hover, #rowmenu button:focus-visible { background: var(--soft); } #rowmenu button:disabled { color: var(--dim); opacity: .6; } #rowmenu span:not(.icon) { flex: 1; } #rowmenu hr { margin: 0; border: 0; border-top: 1px solid var(--line); } #rowmenu .icon { width: 16px; height: 16px; } #rowmenu [aria-expanded=true] .icon { transform: rotate(180deg); } #rowmenu [role=menuitemcheckbox] { padding-left: 24px; } #rowmenu [aria-checked=true]::after { content: '✓'; color: var(--blue); } #rowmenu p { padding: 8px 14px; }
 .unread { box-shadow: inset 3px 0 var(--orange); } .unread .name { font-weight: 700; } .unread .pre { color: var(--ink); font-weight: 600; }
 .empty { padding: 20px 16px; color: var(--dim); }
 
@@ -82,7 +84,7 @@ th, td { padding: 0 14px; border-bottom: 1px solid var(--line); } th:first-child
 .acc { display: flex; align-items: center; gap: 10px; height: 40px; } .acc > span:nth-child(2) { flex: 1; } .contact select { margin: 8px 0; }
 #panel > * { padding-left: 20px; padding-right: 20px; } #panel h3 { margin: 20px 0 6px; } #panel .contact h3 { padding: 0; } #panel > .dim { padding-top: 20px; } #panel > .primary { margin: 6px 20px; }
 .hero { display: flex; align-items: center; gap: 12px; height: 76px; border-bottom: 1px solid var(--line); } .hero b, .hero small { display: block; }
-.quick button { display: block; width: calc(100% + 40px); margin: 0 -20px; padding: 9px 20px; text-align: left; border: 0; overflow: hidden; text-overflow: ellipsis; } .quick button:hover { background: var(--soft); }
+.quickhead { display: flex; align-items: center; justify-content: space-between; } #panel .quickhead h3 { margin: 14px 0 6px; } .quick { display: grid; gap: 6px; } .quick button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 36px; padding: 0 10px; text-align: left; border: 1px solid var(--line); overflow: hidden; } .quick span:not(.icon) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .quick .icon { flex: none; width: 14px; height: 14px; color: var(--blue); } .quick button:hover { background: var(--soft); border-color: var(--blue); }
 
 /* Tổng quan */
 .kpis { display: grid; grid-template-columns: repeat(3, 1fr); border-bottom: 1px solid var(--line); } .kpi { padding: 18px 28px; } .kpi + .kpi { border-left: 1px solid var(--line); } .kpi span { display: block; color: var(--dim); } .kpi b { font-size: 34px; font-weight: 400; line-height: 1.2; }
@@ -124,3 +126,29 @@ meter { width: 100%; height: 12px; appearance: none; background: none; border: 0
 #menu { position: absolute; z-index: 1; top: 93px; left: 16px; right: 16px; max-height: calc(100vh - 110px); overflow-y: auto; background: #fff; border: 1px solid var(--blue); }
 #menu button { display: flex; align-items: center; gap: 10px; width: 100%; height: 40px; padding: 0 10px; border: 0; text-align: left; } #menu button:hover { background: #f5f9f9; } #menu [aria-current=true] { background: var(--soft); font-weight: 600; box-shadow: inset 3px 0 var(--orange); }
 #menu span:not(.icon) { flex: 1; overflow: hidden; text-overflow: ellipsis; } #menu b { color: var(--dim); font-weight: 600; font-size: 13px; } #menu p { padding: 8px 10px 4px; border-top: 1px solid var(--line); color: var(--dim); font-size: 13px; } #menu .sq { margin: 0 6px 0 5px; }
+
+/* Gộp liên hệ: mỗi tài khoản một dòng, các cột thẳng hàng */
+.merge th:nth-child(1) { width: auto; } .merge th:nth-child(2) { width: 150px; } .merge th:nth-child(3) { width: 210px; } .merge th:nth-child(4) { width: 130px; } .merge th:nth-child(5) { width: 180px; } .merge th:nth-child(6) { width: 110px; }
+.merge td { overflow: hidden; text-overflow: ellipsis; } .merge td:first-child { padding-right: 14px; } .merge .name { overflow: hidden; text-overflow: ellipsis; } .merge small { color: var(--blue); } .merge tbody tr:hover { background: #f5f9f9; }
+.line { display: flex; align-items: center; gap: 8px; height: 28px; } .wide { width: 100%; margin: 12px 0; }
+
+/* Màn tài khoản: thông tin cá nhân bên trái, bảo mật bên phải */
+.halves { flex: 1; display: grid; grid-template-columns: 1fr 1fr; } .halves > * + * { border-left: 1px solid var(--line); }
+.halves .settings { width: auto; align-content: start; } .halves .settings:first-child .field { grid-template-columns: 130px 1fr; } .halves .settings:first-child > button { margin-left: 130px; }
+
+.credit { padding: 10px 28px; border-top: 1px solid var(--line); color: var(--dim); font-size: 12px; }
+
+/* Hội thoại Ghost */
+.ghost-chat { align-self: stretch; justify-self: stretch; display: flex; flex-direction: column; min-height: 100%; } .ghost-chat ul { flex: 1; padding: 8px 28px; list-style: none; } .ghost-chat li { display: flex; justify-content: space-between; gap: 24px; padding: 10px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; } .ghost-chat time { flex: none; color: #75868a; font-size: 12px; font-style: italic; }
+.ghost-chat footer { position: sticky; bottom: 0; display: grid; gap: 10px; justify-items: start; padding: 14px 28px; border-top: 1px solid var(--line); background: #fff; font-size: 13px; }
+
+.halves .settings:last-child > .link { margin-left: 290px; }
+
+/* Danh sách thả xuống cùng kiểu với bộ lọc hội thoại, thay cho kiểu của hệ điều hành */
+select, ::picker(select) { appearance: base-select; }
+select { display: flex; align-items: center; } select::picker-icon { content: '▾'; color: var(--dim); }
+::picker(select) { background: #fff; color: var(--ink); border: 1px solid var(--line); border-radius: 0; padding: 0; max-height: 420px; overflow-y: auto; }
+option { min-height: 38px; padding: 0 12px; } option::checkmark { display: none; } option:checked { background: var(--soft); color: var(--blue); font-weight: 600; } option:hover, option:focus-visible { background: var(--soft); outline: none; }
+
+/* Chỉ ảnh đại diện và logo nền tảng là hình tròn, phần còn lại vẫn vuông */
+.pic, .pic img, .icon.logo { border-radius: 50%; } .pic { overflow: hidden; } .pic.group img { border-radius: 0; }

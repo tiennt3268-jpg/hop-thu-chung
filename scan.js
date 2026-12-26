@@ -11,7 +11,7 @@ const ROW_SELECTORS = {
 
 // Trả về mốc thời gian (ms) từ nhãn như "5 phút", "2h", "Hôm qua", "10:45", "24/12"; null nếu không phải nhãn giờ.
 function parseTime(raw, now = Date.now()) {
-  const s = raw.replace(/^[·•\s]+/, '').replace(/\s*(trước|ago)$/i, '').trim().toLowerCase();
+  const s = raw.replace(/[\u200b-\u200f\ufeff]/g, '').replace(/^[·•\s]+/, '').replace(/\s*(trước|ago)$/i, '').trim().toLowerCase();
   const MIN = 60e3, HOUR = 60 * MIN, DAY = 24 * HOUR;
   if (/^(vừa xong|vừa mới|vài giây|just now|now)$/.test(s)) return now;
   if (/^(hôm qua|yesterday)$/.test(s)) return now - DAY;
@@ -79,13 +79,20 @@ function tokens(row) {
       if (last?.raw && last.el === el && Math.abs(last.top - r.top - r.height / 2) < 4) {
         last.raw += n.data;
         last.text = last.raw.replace(/\s+/g, ' ').trim();
+        last.right = r.right;
         continue;
       }
     } else if (n.tagName === 'IMG' && n.alt && n.clientHeight && n.clientHeight <= 24) {
       text = n.alt; r = n.getBoundingClientRect(); el = n;
     } else continue;
     if (r.width < 1 || r.right <= box.left + 68) continue; // bỏ chữ nằm trong ảnh đại diện
-    out.push({ text, raw: n.data, el, top: r.top + r.height / 2, left: r.left });
+    const top = r.top + r.height / 2, before = out.at(-1);
+    // Zalo đặt "6" và "giờ" trong hai thẻ riêng nằm sát nhau: cũng là một nhãn giờ.
+    if (before && /^\d{1,3}$/.test(before.text) && Math.abs(before.top - top) < 4 && r.left - before.right < 10 && parseTime(text) === null && parseTime(before.text + ' ' + text) !== null) {
+      Object.assign(before, { text: before.text + ' ' + text, raw: '', right: r.right });
+      continue;
+    }
+    out.push({ text, raw: n.data, el, top, left: r.left, right: r.right });
   }
   return out;
 }

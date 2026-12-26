@@ -28,6 +28,28 @@ let active = null; // { link, id }
 let panel = true, notice = '';
 let locked = true, need = 'password', resume = ['home', null]; // need: cách mở khóa; resume: màn hình quay lại sau khi mở khóa
 let passAt = 0, usedAt = 0, fails = 0, waitUntil = 0;
+// Ghost: mở hội thoại thì chỉ xem các tin app đã đọc được từ danh sách, không mở trên nền tảng nên không báo đã xem.
+const history = new Map(); // mã hội thoại -> [{ text, at }], chỉ giữ trong bộ nhớ
+let revealed = ''; // hội thoại Ghost mà bạn đã chủ động mở trên nền tảng
+const isGhost = (id) => !!marks.rows[id]?.ghost;
+const covered = (next = section, target = active) => next === 'chat' && !!target && isGhost(target.id) && revealed !== target.id;
+// Facebook tự mở hội thoại mới nhất ở trang tin nhắn; khi có người để Ghost thì vào trang soạn tin mới.
+const homeOf = (link) => (linkOf(link).platform === 'facebook' && Object.keys(marks.rows).some((id) => linkIdOf(id) === link && isGhost(id)) ? 'https://www.facebook.com/messages/new' : PLATFORMS[linkOf(link).platform]);
+// Đưa nền tảng về trang chưa mở hội thoại nào, để tin đến sau không bị tính là đã xem.
+function park(link) {
+  if (!views[link]) return;
+  if (linkOf(link).platform === 'gmail') return void inPage(link, "openMail('#inbox')").catch(() => {});
+  state[link].hold = Date.now() + 20e3;
+  views[link].webContents.loadURL(homeOf(link)).catch(() => {});
+}
+function remember(rows) {
+  for (const r of rows) {
+    const list = history.get(r.id) || [];
+    if (r.preview && list.at(-1)?.text !== r.preview && !/đang (soạn|nhập)|typing/i.test(r.preview)) history.set(r.id, [...list, { text: r.preview, at: r.ts || Date.now() }].slice(-50));
+  }
+}
+let merging = null; // { id: liên hệ đang tìm người để gộp, back: màn hình quay lại }
+let sent = ''; // trạng thái đã gửi cho giao diện lần cuối
 let code = ''; // mã khôi phục đang hiện, chỉ lưu bản băm khi người dùng báo đã cất
 // Khóa của views/state là mã tài khoản đã kết nối (link), một nền tảng có thể có nhiều link.
 const views = {}, state = {}, seen = new Map();
@@ -56,7 +78,7 @@ const linkIdOf = (id) => id.split(':')[0];
 const linkOf = (id) => links.find((l) => l.id === id);
 const nameOf = (l) => l.label || (l.user ? `${LABELS[l.platform]} · ${l.user}` : l.base);
 const personOf = (row) => (row.email ? row.link + ':' + row.email : row.id);
-const storeLinks = () => store('settings', { links, tidied: true });
+const storeLinks = () => store('settings', { links, tidied: 2 });
 const touchID = () => process.platform === 'darwin' && systemPreferences.canPromptTouchID();
 
 const inPage = (link, call) =>
@@ -80,12 +102,21 @@ function go(next, target = active, text = '') {
   // Rời Gmail thì đưa về hộp thư đến để danh sách tiếp tục cập nhật (Gmail tự lưu nháp).
   const from = active?.link;
   if (next !== 'auth' && views[from] && linkOf(from)?.platform === 'gmail' && target?.link !== from) inPage(from, "/^#(inbox|search)\\/./.test(location.hash) && openMail('#inbox')").catch(() => {});
+  const left = revealed && !(next === 'chat' && target?.id === revealed) && linkIdOf(revealed);
+  if (left) {
+    revealed = '';
+    if (target?.link !== left || !['chat', 'page'].includes(next) || covered(next, target)) park(left);
+  }
   section = next;
   active = target;
+  if (covered()) setMark(active.id, { read: seen.get(active.id)?.preview, unread: false });
   notice = text;
-  const onTop = (section === 'chat' || section === 'page') && active ? views[active.link] : main;
-  win.contentView.addChildView(onTop);
-  win.contentView.addChildView(side);
+  const onTop = (section === 'chat' || section === 'page') && active && !covered() ? views[active.link] : main;
+  const stack = win.contentView.children;
+  if (stack.at(-1) !== side || stack.at(-2) !== onTop) { // đúng thứ tự rồi thì không gắn lại, để không nháy
+    win.contentView.addChildView(onTop);
+    win.contentView.addChildView(side);
+  }
   layout();
   push();
 }
@@ -101,7 +132,7 @@ function allRows() {
   }
   return rows.map((r) => {
     const m = marks.rows[r.id] || {};
-    return { ...r, pin: !!m.pin, star: !!m.star, labels: m.labels || [], marked: !!m.unread, unread: r.unread || !!m.unread };
+    return { ...r, pin: !!m.pin, star: !!m.star, labels: m.labels || [], mute: !!m.mute, hide: !!m.hide, ghost: !!m.ghost, marked: !!m.unread, unread: !m.hide && ((r.unread && !(m.ghost && m.read === r.preview)) || !!m.unread) };
   }).sort((a, b) => b.pin - a.pin || b.ts - a.ts);
 }
 
@@ -109,7 +140,7 @@ function setMark(id, patch) {
   const name = seen.get(id)?.name || contacts.flatMap((c) => c.accounts).find((a) => a.id === id)?.name;
   if (!marks.rows[id] && (!name || !linkOf(linkIdOf(id)))) return;
   const m = Object.assign(marks.rows[id] ||= { name, labels: [] }, patch);
-  if (!m.pin && !m.star && !m.unread && !m.labels.length) delete marks.rows[id];
+  if (!m.pin && !m.star && !m.unread && !m.mute && !m.hide && !m.ghost && !m.labels.length) delete marks.rows[id];
   store('marks', marks);
 }
 const toggled = (id, label) => {
@@ -124,15 +155,20 @@ function moved(from, to) {
   if (due.length) store('schedule', schedule);
 }
 
-function push() {
+// quiet: lượt quét định kỳ, không có gì đổi thì không gửi lại.
+function push(quiet) {
   const rows = allRows();
   app.setBadgeCount(rows.filter((r) => r.unread).length);
   if (locked) {
+    sent = '';
     for (const v of [side, main]) v.webContents.send('state', { section, notice, hasAccount: !!account, name: account?.name, avatar: account?.avatar, need, login: account?.login || account?.username || account?.name, touchID: need === 'pin' && touchID(), bio: touchID() });
     return;
   }
   const list = links.map((l) => ({ ...l, custom: l.label, label: nameOf(l), short: l.label || l.user || l.base, on: !!views[l.id], ok: !!(state[l.id]?.rows.length || state[l.id]?.user) }));
-  const msg = { section, code: section === 'code' ? code : '', username: account.username, email: account.email, phone: account.phone, name: account.name, avatar: account.avatar, avatarAuto: account.avatarAuto !== false, pinAfter: account.pinAfter, passAfter: account.passAfter, active, panel, notice, rows, links: list, contacts, templates, labels: marks.labels, schedule, auto };
+  const msg = { section, code: section === 'code' ? code : '', username: account.username, email: account.email, phone: account.phone, birthday: account.birthday, address: account.address, work: account.work, merge: merging?.id, name: account.name, avatar: account.avatar, avatarAuto: account.avatarAuto !== false, pinAfter: account.pinAfter, passAfter: account.passAfter, active, ghost: covered() ? history.get(active.id) || [] : null, panel, notice, rows, links: list, contacts, templates, labels: marks.labels, schedule, auto };
+  const now = JSON.stringify(msg);
+  if (quiet === true && now === sent) return;
+  sent = now;
   for (const v of [side, main]) if (!v.webContents.isDestroyed()) v.webContents.send('state', msg);
 }
 
@@ -162,12 +198,13 @@ function autoLock() {
   else if (kind === 'password' && need === 'pin') { need = 'password'; push(); }
 }
 
-async function openChat(id) {
+async function openChat(id, reveal) {
   if (locked) return;
   const cut = id.indexOf(':');
   const link = id.slice(0, cut), key = id.slice(cut + 1);
   if (!linkOf(link)) return go('home', null, 'Tài khoản của hội thoại này đã ngắt kết nối.');
   if (!views[link]) return go('home', null, `Hãy mở ${nameOf(linkOf(link))} trước.`);
+  if (isGhost(id) && !reveal && revealed !== id) return go('chat', { link, id });
   const { platform } = linkOf(link);
   while (sending === link) await sleep(200); // không bấm chen vào lúc app đang tự gửi
   if (!views[link] || locked) return;
@@ -177,6 +214,7 @@ async function openChat(id) {
     const hash = key.includes('@') ? '#search/' + encodeURIComponent('from:' + key) : '#inbox/' + key;
     await inPage(link, `openMail(${JSON.stringify(hash)})`);
     if (marks.rows[id]?.unread) setMark(id, { unread: false });
+    if (isGhost(id)) revealed = id;
     return go('chat', { link, id });
   }
   const spot = await inPage(link, `locate(${JSON.stringify(platform)}, ${JSON.stringify(key)}, ${JSON.stringify(seen.get(id)?.preview || '')})`).catch(() => null);
@@ -187,6 +225,7 @@ async function openChat(id) {
     return go('page', { link, id: '' }, 'Không xác định chắc chắn được hội thoại này, bạn chọn trực tiếp trong trang bên dưới nhé.');
   }
   if (marks.rows[id]?.unread) setMark(id, { unread: false });
+  if (isGhost(id)) revealed = id;
   go('chat', { link, id });
   wc.focus();
   confirmOpen(id);
@@ -269,7 +308,8 @@ async function pump() {
   let error;
   try {
     error = await send(job.id, job.text);
-    if (active?.link === sending && active.id && active.id !== job.id) { // trả lại hội thoại bạn đang mở
+    if (isGhost(job.id) && revealed !== job.id && (active?.link !== sending || !active.id || covered())) park(sending); // vừa gửi xong thì rời hội thoại Ghost
+    else if (active?.link === sending && active.id && active.id !== job.id && !covered()) { // trả lại hội thoại bạn đang mở
       const back = await locateRow(active.id);
       if (back) click(views[sending].webContents, back);
       else active = { link: sending, id: '' };
@@ -307,6 +347,7 @@ function alertUser(title, s) {
 }
 
 function autoReply(row) {
+  if (isGhost(row.id)) return; // tự trả lời phải mở hội thoại, tức là báo đã xem
   const out = autoLib.reply(auto, row, marks.rows[row.id]?.labels || [], autoSent);
   if (!out) return;
   const keep = (key, at) => {
@@ -360,6 +401,7 @@ async function poll(link, view) {
   try {
     const res = await inPage(link.id, `scan(${JSON.stringify(link.platform)})`);
     if (views[link.id] !== view) return;
+    if (!res.rows.length && Date.now() < s.hold) return void setTimeout(poll, 1000, link, view); // trang vừa được tải lại, giữ danh sách cũ
     if (!s.user) {
       const user = await inPage(link.id, `whoami(${JSON.stringify(link.platform)})`);
       if (views[link.id] !== view) return;
@@ -381,17 +423,19 @@ async function poll(link, view) {
     if (views[link.id] !== view) return;
     syncAvatar();
     const rows = merge(link, res.rows, seen).map((r) => ({ ...r, person: personOf(r) })).map((r) => withPictures(r, view.webContents.session));
-    if (s.ready) rows.filter((r) => r.fresh && !(win.isFocused() && section === 'chat' && active?.id === r.id)).forEach((r) => { notify(r); autoReply(r); });
+    if (s.ready) rows.filter((r) => r.fresh && !(win.isFocused() && section === 'chat' && active?.id === r.id)).forEach((r) => { const m = marks.rows[r.id]; if (!m?.mute && !m?.hide) notify(r); autoReply(r); });
     const connected = !s.ready && rows.length > 0;
     s.ready ||= connected;
     s.rows = rows;
+    remember(rows);
+    if (covered() && active.link === link.id) setMark(active.id, { read: seen.get(active.id)?.preview });
     if (contactsLib.absorb(contacts, rows, moved)) store('contacts', contacts);
-    if (res.right && res.right !== s.right) { s.right = res.right; layout(); }
+    if (res.right && Math.abs(res.right - s.right) > 2) { s.right = res.right; layout(); }
     if (connected && section === 'page' && active?.link === link.id) go('home', null, `Đã kết nối ${nameOf(link)}.`);
   } catch (e) {
     console.error(link.platform, e.message); // trang đang tải lại; lượt sau quét tiếp
   }
-  push();
+  push(true);
   setTimeout(poll, 3000, link, view);
 }
 
@@ -423,9 +467,9 @@ function openLink(link) {
   wc.on('did-fail-load', (_e, code, desc, _url, isMain) => {
     if (!isMain || code === -3) return;
     console.error(platform, desc);
-    setTimeout(() => { if (views[id] === view) wc.loadURL(PLATFORMS[platform]).catch(() => {}); }, 15000);
+    setTimeout(() => { if (views[id] === view) wc.loadURL(homeOf(id)).catch(() => {}); }, 15000);
   });
-  wc.loadURL(PLATFORMS[platform]).catch(() => {}); // did-fail-load lo việc thử lại
+  wc.loadURL(homeOf(id)).catch(() => {}); // did-fail-load lo việc thử lại
   win.contentView.addChildView(view, 0);
   setTimeout(poll, 3000, link, view);
 }
@@ -441,7 +485,7 @@ function closeLink(id) {
 
 const open = (ch, fn) => ipcMain.handle(ch, (_e, arg) => fn(arg)); // dùng được khi đang khóa
 const on = (ch, fn) => open(ch, (arg) => { if (!locked) return fn(arg); });
-open('refresh', push);
+open('refresh', () => push());
 open('signup', (form) => {
   if (account) return;
   try { account = accountLib.change({}, form); } catch (e) { notice = e.message; return push(); }
@@ -492,6 +536,23 @@ open('recover', async ({ code: given, touch, password, pin }) => {
     passAt = Date.now();
     unlock();
   } catch (e) { notice = e.message; push(); }
+});
+on('updateProfile', ({ name, username, email, phone, birthday, address, work }) => {
+  try {
+    account = accountLib.change(account, { name, username, email, phone, birthday, address, work });
+    if (!accountLib.isMe(account, account.login)) delete account.login; // tên điền sẵn ở màn đăng nhập phải còn đúng
+    store('account', account);
+    notice = 'Đã lưu thông tin cá nhân.';
+  } catch (e) { notice = e.message; }
+  push();
+});
+on('pickMerge', (id) => { merging = { id, back: [section, active] }; go('merge'); });
+on('endMerge', (other) => {
+  if (!merging) return;
+  const { id, back: [next, target] } = merging;
+  merging = null;
+  if (other) { contactsLib.join(contacts, { id, other }); store('contacts', contacts); }
+  go(next, target && views[target.link] ? target : null, other ? 'Đã gộp. Muốn tách ra, bấm Tách ở mục Tài khoản của liên hệ.' : '');
 });
 on('newCode', (current) => {
   if (!accountLib.check(account.pass, current)) { notice = 'Mật khẩu hiện tại chưa đúng.'; return push(); }
@@ -587,9 +648,11 @@ on('start', (ids) => {
 });
 on('page', (id) => views[id] && go('page', { link: id, id: '' }));
 on('reload', () => active && views[active.link].webContents.loadURL(PLATFORMS[linkOf(active.link).platform]).catch(() => {}));
-on('open', openChat);
+on('open', (id) => openChat(id));
+on('reveal', (id) => openChat(id, true));
 on('togglePanel', () => { panel = !panel; layout(); push(); });
 on('insert', async (text) => {
+  if (covered()) { notice = 'Hãy mở hội thoại để trả lời trước khi chèn câu mẫu.'; return push(); }
   notice = '';
   const wc = active && views[active.link].webContents;
   if (wc) wc.focus();
@@ -598,19 +661,12 @@ on('insert', async (text) => {
   push();
 });
 on('mark', ({ id, label, ...patch }) => {
-  setMark(id, label ? toggled(id, label) : Object.fromEntries(Object.entries(patch).filter(([k]) => ['pin', 'star', 'unread'].includes(k))));
+  setMark(id, label ? toggled(id, label) : Object.fromEntries(Object.entries(patch).filter(([k]) => ['pin', 'star', 'unread', 'mute', 'hide', 'ghost'].includes(k))));
+  if ('ghost' in patch) {
+    if (patch.ghost) park(linkIdOf(id)); // có thể hội thoại đang mở sẵn trên nền tảng
+    if (section === 'chat' && active?.id === id) return go('chat', patch.ghost ? active : null);
+  }
   push();
-});
-on('rowMenu', (id) => {
-  const r = allRows().find((x) => x.id === id);
-  if (!r) return;
-  const item = (label, patch, more) => ({ label, click: () => { setMark(id, patch); push(); }, ...more });
-  Menu.buildFromTemplate([
-    item(r.pin ? 'Bỏ ghim' : 'Ghim lên đầu', { pin: !r.pin }),
-    item(r.star ? 'Bỏ sao' : 'Gắn sao', { star: !r.star }),
-    item(r.marked ? 'Bỏ đánh dấu chưa đọc' : 'Đánh dấu chưa đọc', { unread: !r.marked }, { enabled: r.marked || !r.unread }),
-    { label: 'Nhãn', submenu: marks.labels.length ? marks.labels.map((l) => item(l, toggled(id, l), { type: 'checkbox', checked: r.labels.includes(l) })) : [{ label: 'Tạo nhãn ở khung thông tin', enabled: false }] },
-  ]).popup({ window: win });
 });
 on('addLabel', (text) => {
   const name = String(text).trim().slice(0, 30);
@@ -670,7 +726,6 @@ for (const [ch, fn] of Object.entries({
   saveContact: (id) => { const row = seen.get(id); if (row) contactsLib.save(contacts, { ...row, person: personOf(row) }); },
   newContact: () => { contacts.push(contactsLib.create('Liên hệ mới')); return contacts.at(-1).id; },
   updateContact: (c) => contactsLib.update(contacts, c),
-  joinContacts: (a) => contactsLib.join(contacts, a),
   splitContact: (a) => contactsLib.split(contacts, a),
   removeContact: (ids) => [ids].flat().forEach((id) => contactsLib.remove(contacts, id)),
 })) on(ch, (arg) => { const out = fn(arg); store('contacts', contacts); push(); return out; });
@@ -697,7 +752,7 @@ else {
     marks = load('marks', { labels: ['Công việc', 'Gia đình', 'Bạn bè', 'Trả lời sau'], rows: {} });
     schedule = load('schedule', []);
     for (const s of schedule) if (s.status === 'sending') Object.assign(s, { status: 'failed', error: 'App tắt giữa lúc gửi. Hãy kiểm tra hội thoại trước khi gửi lại.' });
-    if (links.length && !settings.tidied) {
+    if (links.length && settings.tidied !== 2) {
       contacts = contactsLib.repair(contacts);
       marks.rows = Object.fromEntries(Object.entries(marks.rows).map(([id, m]) => [contactsLib.tidy(id), { ...m, name: contactsLib.tidy(m.name) }]));
       for (const s of schedule) Object.assign(s, { to: contactsLib.tidy(s.to), name: contactsLib.tidy(s.name) });
@@ -706,6 +761,7 @@ else {
     }
     auto = { ...autoLib.DEFAULTS, ...load('auto', {}) };
     autoSent = load('autosent', {});
+    app.setAboutPanelOptions({ applicationName: 'Hộp Thư Chung', copyright: 'Kenneth Tien Ngo · tiennt.working@gmail.com' });
     Menu.setApplicationMenu(Menu.buildFromTemplate([
       { role: 'appMenu' }, { role: 'editMenu' },
       { label: 'Công cụ', submenu: [

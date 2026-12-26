@@ -1,4 +1,4 @@
-let state, drawn = {}, picks = null, known = new Set(), contactId = '', ticked = new Set(), query = '', contactFilter = '';
+let state, drawn = {}, picks = null, known = new Set(), contactId = '', ticked = new Set(), query = '', contactFilter = '', mergeQuery = '', mergeLink = '', mergeFor = '';
 
 // Chỉ vẽ lại một vùng khi dữ liệu của vùng đó đổi, để không mất chữ đang gõ.
 function draw(node, deps, build) {
@@ -199,10 +199,6 @@ function contactForm(c, inContacts) {
     const i = el(tag, { ...more, value: c[f] || '', onchange: () => { c[f] = i.value; api.updateContact({ id: c.id, [f]: i.value }); } });
     return field(label, i);
   };
-  // Người trùng tên lên đầu để gộp nhanh.
-  const others = live().filter((o) => o.id !== c.id).sort((a, b) => (fold(b.name) === fold(c.name)) - (fold(a.name) === fold(c.name)) || a.name.localeCompare(b.name, 'vi'));
-  const pick = el('select', { onchange: () => pick.value && api.joinContacts({ id: c.id, other: pick.value }) }, el('option', { value: '' }, 'Gộp với liên hệ khác…'),
-    others.map((o) => el('option', { value: o.id }, `${o.name} (${o.accounts.map(ownLabel).join(', ') || 'thêm tay'})`)));
   return el('div.contact', {},
     input('name', 'Tên'), input('phone', 'Điện thoại', 'input', { type: 'tel' }), input('email', 'Email', 'input', { type: 'email' }), input('address', 'Địa chỉ'), input('social', 'MXH khác', 'input', { placeholder: 'Link hoặc tên tài khoản' }), input('work', 'Công việc'), input('birthday', 'Sinh nhật', 'input', { type: 'date' }), input('note', 'Ghi chú', 'textarea'),
     marked.length > 0 && inContacts && [el('h3', {}, 'Nhãn'), labelPicker(marked)],
@@ -210,7 +206,45 @@ function contactForm(c, inContacts) {
     c.accounts.map((a) => el('div.acc', {}, icon(a.platform), el('span', {}, a.name, via(state.links, a.id) && el('small', {}, 'Qua ' + via(state.links, a.id))), btn('Nhắn', () => api.open(a.id), '.link'),
       c.accounts.length > 1 && btn('Tách', () => api.splitContact({ id: c.id, account: a.id }), '.link'))),
     !c.accounts.length && el('p.dim', {}, 'Chưa gắn với nền tảng nào. Gộp với một liên hệ có sẵn để nhắn từ đây.'),
-    others.length > 0 && pick);
+    live().length > 1 && btn('Gộp với liên hệ khác…', () => api.pickMerge(c.id), '.ghost.wide'));
+}
+
+function ghostView() {
+  const id = state.active.id, row = state.rows.find((r) => r.id === id);
+  setTimeout(() => { $('view').scrollTop = $('view').scrollHeight; });
+  return el('div.ghost-chat', {}, el('div.title', {}, el('div', {}, el('h1', {}, row?.name || 'Hội thoại'), el('p', {}, 'Ghost đang bật: app chưa mở hội thoại này trên nền tảng'))),
+    el('ul', {}, state.ghost.length ? state.ghost.map((m) => el('li', {}, el('span', {}, m.text), el('time', {}, when(m.at)))) : el('li.dim', {}, 'Chưa đọc được tin nào.')),
+    el('footer', {}, el('p.dim', {}, 'Chỉ có các tin app đọc được từ danh sách kể từ lúc mở app. Tin dài có thể bị cắt, và nhiều tin đến cùng lúc có thể thiếu.'), btn('Mở để trả lời (sẽ báo đã xem)', () => api.reveal(id), '.primary')));
+}
+
+function mergeView() {
+  const c = state.contacts.find((x) => x.id === state.merge);
+  const back = btn('Quay lại', () => api.endMerge(), '.ghost');
+  const opening = mergeFor !== state.merge;
+  if (opening) { mergeFor = state.merge; mergeQuery = mergeLink = ''; }
+  if (!c) return el('div.sheet', {}, title('Gộp liên hệ', 'Liên hệ này không còn trong danh bạ', back));
+  const typing = document.activeElement?.type === 'search', same = (o) => fold(o.name) === fold(c.name);
+  const search = el('input', { type: 'search', value: mergeQuery, placeholder: 'Tìm tên, điện thoại, email', 'aria-label': 'Tìm liên hệ để gộp', oninput: () => { mergeQuery = search.value; fill(); } });
+  const sel = el('select', { 'aria-label': 'Lọc theo tài khoản', onchange: () => { mergeLink = sel.value; fill(); } }, el('option', { value: '' }, 'Mọi tài khoản'), state.links.map((l) => el('option', { value: l.id }, l.label)));
+  sel.value = mergeLink;
+  const body = el('tbody'), linkOf = (a) => a.id.split(':')[0];
+  const mine = (a) => { const l = state.links.find((x) => x.id === linkOf(a)); return l ? l.short : 'Đã ngắt kết nối'; };
+  // Mỗi tài khoản của liên hệ là một dòng, cột nền tảng và cột tài khoản thẳng hàng nhau.
+  const lines = (o, show) => el('td', {}, o.accounts.length ? o.accounts.map((a) => el('div.line', {}, show(a))) : el('div.line.dim', {}, 'Thêm tay'));
+  const fill = () => {
+    const q = fold(mergeQuery.trim());
+    const list = live().filter((o) => o !== c && (!mergeLink || o.accounts.some((a) => linkOf(a) === mergeLink)) && fold([o.name, o.phone, o.email, ...o.accounts.map((a) => a.name)].filter(Boolean).join('\n')).includes(q))
+      .sort((a, b) => same(b) - same(a) || a.name.localeCompare(b.name, 'vi')); // người trùng tên lên đầu
+    body.replaceChildren(...list.map((o) => el('tr', {},
+      el('td', {}, el('div.who', {}, avatar(o.name, o.accounts.map((a) => rowOf(a.id)?.avatar).find(Boolean), o.accounts.map((a) => rowOf(a.id)?.faces).find((f) => f?.length)), el('span.name', { title: o.name }, o.name), same(o) && el('small', {}, 'Trùng tên'))),
+      lines(o, (a) => [icon(a.platform), LABELS[a.platform]]), lines(o, mine), el('td', {}, o.phone), el('td', { title: o.email }, o.email),
+      el('td.right', {}, btn('Gộp', () => { if (confirm(`Gộp "${o.name}" vào "${c.name}"? Hai bên sẽ thành một liên hệ.`)) api.endMerge(o.id); }, '.ghost')))));
+    if (!list.length) body.append(el('tr', {}, el('td.dim', { colSpan: 6 }, 'Không có liên hệ phù hợp.')));
+  };
+  fill();
+  if (typing || opening) setTimeout(() => search.focus());
+  return el('div.sheet', {}, title(`Gộp với ${c.name}`, 'Chọn liên hệ là cùng một người', search, sel, back),
+    el('table.people.merge', {}, el('thead', {}, el('tr', {}, ['Tên', 'Nền tảng', 'Tài khoản của bạn', 'Điện thoại', 'Email', ''].map((h) => el('th', {}, h)))), body));
 }
 
 function contactsView() {
@@ -272,18 +306,24 @@ function accountView() {
   const pin = pinInput({ placeholder: 'Để trống nếu không đổi' });
   const current = el('input', { type: 'password', required: true });
   const ids = idInputs(false);
+  const text = (value, more) => el('input', { value: value || '', ...more });
+  const birthday = text(state.birthday, { type: 'date' }), address = text(state.address), work = text(state.work);
   return el('div.sheet', {}, title('Tài khoản', 'Chỉ lưu trên máy này', btn('Đăng xuất', () => api.logout(), '.ghost')),
-    el('form.settings', { onsubmit: async (e) => {
-      e.preventDefault();
-      if (await api.updateAccount({ name: name.value, ...ids.values(), password: pass.value, pin: pin.value, pinAfter: +pinAfter.value, passAfter: +passAfter.value, current: current.value })) pass.value = pin.value = '';
-      current.value = '';
-    } },
-    el('h2', {}, 'Hồ sơ'), avatarPicker(state.name, state.avatar, (d) => api.setAvatar(d)), state.links.length > 0 && !state.avatarAuto && btn('Dùng ảnh từ tài khoản kết nối đầu tiên', () => api.syncAvatar(), '.link'), field('Tên', name),
-    el('h2', {}, 'Thông tin đăng nhập'), ids.fields,
-    el('h2', {}, 'Tự động khóa'), field('Hỏi mã PIN khi không dùng (phút, 0 là tắt)', pinAfter), field('Hỏi lại mật khẩu sau (giờ, 0 là tắt)', passAfter),
-    el('h2', {}, 'Đổi mật khẩu và mã PIN'), field('Mật khẩu mới', pass), rules, field('Mã PIN mới', pin),
-    el('h2', {}, 'Lưu thay đổi'), field('Mật khẩu hiện tại', current), el('button.primary', { type: 'submit' }, 'Lưu'),
-    btn('Tạo mã khôi phục mới', () => { if (current.reportValidity()) { api.newCode(current.value); current.value = ''; } }, '.link')));
+    el('div.halves', {},
+      el('form.settings', { onsubmit: (e) => { e.preventDefault(); api.updateProfile({ name: name.value, ...ids.values(), birthday: birthday.value, address: address.value, work: work.value }); } },
+        el('h2', {}, 'Thông tin cá nhân'), avatarPicker(state.name, state.avatar, (d) => api.setAvatar(d)), state.links.length > 0 && !state.avatarAuto && btn('Dùng ảnh từ tài khoản kết nối đầu tiên', () => api.syncAvatar(), '.link'),
+        field('Tên', name), field('Sinh nhật', birthday), field('Địa chỉ', address), field('Công việc', work),
+        el('h2', {}, 'Thông tin đăng nhập'), ids.fields, el('button.primary', { type: 'submit' }, 'Lưu thông tin')),
+      el('form.settings', { onsubmit: async (e) => {
+        e.preventDefault();
+        if (await api.updateAccount({ password: pass.value, pin: pin.value, pinAfter: +pinAfter.value, passAfter: +passAfter.value, current: current.value })) pass.value = pin.value = '';
+        current.value = '';
+      } },
+        el('h2', {}, 'Tự động khóa'), field('Hỏi mã PIN khi không dùng (phút, 0 là tắt)', pinAfter), field('Hỏi lại mật khẩu sau (giờ, 0 là tắt)', passAfter),
+        el('h2', {}, 'Đổi mật khẩu và mã PIN'), field('Mật khẩu mới', pass), rules, field('Mã PIN mới', pin),
+        el('h2', {}, 'Xác nhận'), field('Mật khẩu hiện tại', current), el('button.primary', { type: 'submit' }, 'Lưu bảo mật'),
+        btn('Tạo mã khôi phục mới', () => { if (current.reportValidity()) { api.newCode(current.value); current.value = ''; } }, '.link'))),
+    el('p.credit', {}, 'Phát triển bởi Kenneth Tien Ngo · tiennt.working@gmail.com'));
 }
 
 const when = (at) => new Date(at).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' });
@@ -348,9 +388,9 @@ function panelView(row) {
   const act = (on, yes, no, patch, disabled) => el('button', { type: 'button', disabled: !!disabled, 'aria-pressed': String(on), onclick: () => api.mark({ id: row.id, ...patch }) }, on ? yes : no);
   return [el('div.hero', {}, avatar(row.name, row.avatar, row.faces), el('div', {}, el('b', {}, c?.name || row.name), el('small', {}, state.links.find((l) => l.id === row.link)?.label))),
     el('div.acts', {}, act(row.pin, 'Bỏ ghim', 'Ghim', { pin: !row.pin }), act(row.star, 'Bỏ sao', 'Gắn sao', { star: !row.star }), act(row.marked, 'Bỏ chưa đọc', 'Chưa đọc', { unread: !row.marked }, row.unread && !row.marked)),
+    el('div.quickhead', {}, el('h3', {}, 'Trả lời bằng câu mẫu'), btn('Sửa', () => api.section('templates'), '.link')),
+    el('div.quick', {}, state.templates.length ? state.templates.map((t) => el('button', { type: 'button', title: 'Chèn vào ô nhập: ' + t, onclick: () => api.insert(t) }, icon('plus'), el('span', {}, t))) : el('p.dim', {}, 'Chưa có câu mẫu. Bấm Sửa để thêm.')),
     el('h3', {}, 'Nhãn'), labelPicker([row.id]),
-    el('h3', {}, 'Câu mẫu'),
-    el('div.quick', {}, state.templates.map((t) => el('button', { type: 'button', title: t, onclick: () => api.insert(t) }, t))),
     el('h3', {}, 'Hẹn giờ gửi'), scheduleForm(row),
     el('h3', {}, 'Liên hệ'),
     c ? contactForm(c) : btn('Lưu vào danh bạ', () => api.saveContact(row.id), '.primary')];
@@ -373,13 +413,15 @@ function render() {
   if (s.section === 'home') draw($('view'), ['home', s.links, s.rows, s.name, live().length], homeView);
   else if (s.section === 'overview') draw($('view'), ['overview', s.links, s.rows, live().length], overviewView);
   else if (s.section === 'contacts') draw($('view'), ['contacts', shape, s.labels, s.rows.map((r) => r.labels.length && [r.id, r.labels]), s.rows.filter((r) => r.avatar || r.faces?.length).length], contactsView);
+  else if (s.section === 'merge') draw($('view'), ['merge', s.merge, shape, s.links.map((l) => [l.id, l.label])], mergeView);
   else if (s.section === 'code') draw($('view'), ['code', s.code], codeView);
   else if (s.section === 'templates') draw($('view'), ['templates', s.templates], templatesView);
   else if (s.section === 'auto') {
     draw($('view'), ['auto'], autoView);
     draw($('jobs'), s.schedule, scheduleList);
     draw($('autobox'), [s.auto, s.labels, s.links.map((l) => [l.id, l.label])], autoForm);
-  } else if (s.section === 'account') draw($('view'), ['account', s.name, s.username, s.email, s.phone, s.avatar, s.avatarAuto, s.pinAfter, s.passAfter], accountView);
+  } else if (s.section === 'account') draw($('view'), ['account', s.name, s.username, s.email, s.phone, s.birthday, s.address, s.work, s.avatar, s.avatarAuto, s.pinAfter, s.passAfter], accountView);
+  else if (s.ghost) draw($('view'), ['ghost', s.active.id, s.ghost], ghostView);
   else draw($('view'), ['chat'], () => el('div.blank', {}, icon('chat'), el('h1', {}, 'Chọn một hội thoại'), el('p', {}, 'Tin nhắn từ mọi nền tảng nằm ở danh sách bên trái.')));
   const row = withPanel && s.active && s.rows.find((r) => r.id === s.active.id);
   if (!withPanel || !s.active) draw($('panel'), ['none'], () => withPanel && el('p.dim', {}, 'Thông tin liên hệ và câu mẫu sẽ hiện ở đây.'));

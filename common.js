@@ -17,11 +17,13 @@ function icon(name) {
   s.innerHTML = `<svg viewBox="0 0 24 24">${ICONS[name]}</svg>`; // ICONS là hằng số trong icons.js
   return s;
 }
+const loaded = new Set(); // ảnh đã hiện một lần thì vẽ lại ngay, không chớp chữ cái
 function avatar(name, src, faces = []) {
   const pic = el('span.pic', {}, [...name][0] || '?');
   if (src) {
     const img = el('img', { alt: '' });
-    img.onload = () => pic.replaceChildren(img);
+    img.onload = () => { loaded.add(src); pic.replaceChildren(img); };
+    if (loaded.has(src)) { img.decoding = 'sync'; pic.replaceChildren(img); }
     img.src = src;
   }
   else if (faces.length) {
