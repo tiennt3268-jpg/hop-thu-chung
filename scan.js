@@ -412,6 +412,7 @@ function scrollRows(platform, toTop) {
   while (box && !(box.scrollHeight > box.clientHeight + 4 && box.clientHeight > row.offsetHeight * 2 && getComputedStyle(box).overflowY !== 'visible')) box = box.parentElement;
   if (!box) return false;
   const from = box.scrollTop;
+  if (toTop && !from) return false;
   box.scrollTop = toTop ? 0 : from + box.clientHeight * 0.8;
   box.dispatchEvent(new Event('scroll')); // màn hình tắt thì trình duyệt không tự báo, danh sách sẽ không vẽ dòng mới
   return Math.abs(box.scrollTop - from) > 1;

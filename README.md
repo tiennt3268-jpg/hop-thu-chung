@@ -75,6 +75,7 @@ Hai chức năng tự gửi chỉ chạy khi app đang mở, tài khoản đang 
 ## Lỗi thường gặp
 
 - **Đã đăng nhập mà vẫn báo "Cần đăng nhập".** Bấm **Đăng nhập** để mở trang đó, chờ vài giây. Nếu không được, vào menu **Công cụ > Lưu cấu trúc trang để sửa lỗi**. File lưu ra đã che chữ hiển thị trên trang.
+- **Mới mở tài khoản, danh sách còn ngắn.** App cuộn danh sách của nền tảng một lượt để lấy đủ hội thoại 30 ngày, mất khoảng 10 đến 40 giây.
 - **Google không cho đăng nhập Gmail.** Google có thể chặn đăng nhập trong app dạng này.
 - **WeChat không cho đăng nhập.** WeChat chặn bản web với nhiều tài khoản, nhất là tài khoản mới. App không bỏ qua được giới hạn này.
 - **WhatsApp, Telegram, WeChat đăng nhập bằng mã QR.** Mở app đó trên điện thoại, vào phần thiết bị liên kết rồi quét mã.

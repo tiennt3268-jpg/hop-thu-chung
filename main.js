@@ -2,7 +2,7 @@ const { app, BaseWindow, WebContentsView, ipcMain, shell, session, Notification,
 const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
-const merge = require('./merge');
+const merge = require('./merge'), mergeKeep = merge.keep;
 const contactsLib = require('./contacts');
 const accountLib = require('./account');
 const autoLib = require('./auto');
@@ -167,8 +167,15 @@ function go(next, target = active, text = '') {
 
 // Mọi hội thoại kèm ghim, sao, nhãn. Hội thoại đã đánh dấu vẫn hiện khi nền tảng không còn liệt kê nó.
 const RECENT = 30 * 864e5; // tin cũ hơn thì xem ở trang gốc; hội thoại không ghi giờ (ts = 0) vẫn hiện
+const ago = (ts) => {
+  const m = Math.floor((Date.now() - ts) / 60e3);
+  return !ts ? '' : m < 1 ? 'vừa xong' : m < 60 ? `${m} phút` : m < 1440 ? `${Math.floor(m / 60)} giờ` : m < 10080 ? `${Math.floor(m / 1440)} ngày` : `${Math.floor(m / 10080)} tuần`;
+};
 function allRows() {
-  const rows = Object.values(state).flatMap((s) => s.rows).filter((r) => !r.ts || r.ts > Date.now() - RECENT), have = new Set(rows.map((r) => r.id));
+  const rows = Object.values(state).flatMap((s) => {
+    const live = new Set(s.rows.map((r) => r.id));
+    return [...s.known.values()].map((r) => (live.has(r.id) ? r : withPictures({ ...r, time: ago(r.ts) }, views[r.link].webContents.session))); // nhãn "5 phút" của dòng ngoài khung không tự đổi
+  }).filter((r) => !r.ts || r.ts > Date.now() - RECENT), have = new Set(rows.map((r) => r.id));
   for (const id in marks.rows) {
     const link = linkIdOf(id);
     if (have.has(id) || !state[link]) continue;
@@ -272,8 +279,11 @@ async function openChat(id, reveal) {
   if (isShut(id) || (isGhost(id) && !reveal && revealed !== id)) return go('chat', { link, id });
   const { platform } = linkOf(link);
   if (harvest) harvest.stop = true;
+  state[link].quit = true;
   while (sending === link || walking.has(link)) await sleep(200); // không bấm chen vào lúc app đang tự gửi hoặc đang cuộn danh sách
+  if (state[link]) state[link].quit = false;
   if (!views[link] || locked) return;
+  state[link].used = Date.now();
   const wc = views[link].webContents;
   if (platform === 'gmail') {
     // Mã thư mở thẳng thư; địa chỉ email (từ danh bạ) thì tìm các thư của người đó.
@@ -283,16 +293,19 @@ async function openChat(id, reveal) {
     if (isGhost(id)) revealed = id;
     return go('chat', { link, id });
   }
-  const spot = await inPage(link, `locate(${JSON.stringify(platform)}, ${JSON.stringify(key)}, ${JSON.stringify(seen.get(id)?.preview || '')})`).catch(() => null);
+  const spot = await inPage(link, `locate(${JSON.stringify(platform)}, ${JSON.stringify(key)}, ${JSON.stringify((seen.get(id) || people.get(id))?.preview || '')})`).catch(() => null);
   if (spot) click(wc, spot);
   else if (platform === 'facebook' && FB_CHAT.test(key)) {
     wc.loadURL('https://www.facebook.com' + key).catch(() => {});
-  } else {
+  } else if (!await reachRow(id)) {
+    if (active?.id !== id || locked) return; // bạn đã chuyển sang hội thoại khác
     await searchIn({ link, q: nameFor(id) || '' });
     notice = 'Hội thoại này không có trong danh sách đang hiện. App đã tìm theo tên, bạn chọn đúng người trong kết quả nhé.';
     return push();
   }
   if (marks.rows[id]?.unread) setMark(id, { unread: false });
+  const row = state[link].known.get(id);
+  if (row) state[link].known.set(id, { ...row, unread: false });
   if (isGhost(id)) revealed = id;
   opening = id;
   go('chat', { link, id });
@@ -313,7 +326,7 @@ const jobs = []; // { id, text, done(lỗi hoặc '') }
 let sending = ''; // tài khoản đang được dùng để tự gửi
 const locateRow = (id) => {
   const link = linkIdOf(id);
-  return inPage(link, `locate(${JSON.stringify(linkOf(link).platform)}, ${JSON.stringify(id.slice(link.length + 1))}, ${JSON.stringify(seen.get(id)?.preview || '')})`);
+  return inPage(link, `locate(${JSON.stringify(linkOf(link).platform)}, ${JSON.stringify(id.slice(link.length + 1))}, ${JSON.stringify((seen.get(id) || people.get(id))?.preview || '')})`);
 };
 
 const lookAt = (id) => {
@@ -359,6 +372,74 @@ async function walk(link, each) {
     await sleep(600);
     walking.delete(link);
   }
+}
+
+// Hội thoại nằm ngoài khung đang vẽ: cuộn tới nó rồi bấm, tối đa 20 giây.
+async function reachRow(id) {
+  const link = linkIdOf(id), end = Date.now() + 20e3;
+  let hit = false;
+  if (isGhost(id)) revealed = id;
+  opening = id;
+  go('chat', { link, id });
+  await walk(link, async () => {
+    if (active?.id !== id || locked || Date.now() > end) return true;
+    const at = await locateRow(id);
+    if (at) { click(views[link].webContents, at); hit = true; await sleep(300); }
+    return hit;
+  }).catch((e) => console.error('reach', e.message));
+  return hit && active?.id === id && !locked;
+}
+
+// Mục ghim cũ che kín khung thì tin mới nằm ngay dưới phần ghim không được vẽ: đọc thêm các trang bên dưới, nối vào rows.
+async function dig(link, rows) {
+  const s = state[link.id], at = (key) => s.known.get(link.id + ':' + key), live = new Set(rows.map((r) => link.id + ':' + r.key));
+  const newest = [...s.known.values()].filter((r) => !live.has(r.id)).reduce((a, b) => (b.ts > (a?.ts || 0) ? b : a), null);
+  const last = rows.findLast((r) => r.ts);
+  if (!newest || !last || Math.min(last.ts, at(last.key)?.ts || Infinity) >= newest.ts) return;
+  s.dug = Date.now();
+  walking.add(link.id); // bấm mở hội thoại và gửi tin phải chờ
+  const scroll = (top) => inPage(link.id, `scrollRows(${JSON.stringify(link.platform)}, ${top})`);
+  try {
+    // shortcut: tối đa 5 trang, khoảng 40 mục ghim
+    for (let i = 0; i < 5 && !s.quit && !live.has(newest.id) && await scroll(false); i++) {
+      await sleep(350);
+      for (const r of (await inPage(link.id, `scan(${JSON.stringify(link.platform)})`)).rows) {
+        if (!live.has(link.id + ':' + r.key)) { live.add(link.id + ':' + r.key); rows.push(r); }
+      }
+    }
+  } finally {
+    if (views[link.id]) await scroll(true).catch(() => {});
+    await sleep(300);
+    walking.delete(link.id);
+  }
+}
+
+// Lúc vừa mở tài khoản: cuộn danh sách một lượt để thấy đủ hội thoại trong 30 ngày.
+async function gather(link) {
+  const s = state[link.id], begin = Date.now(), found = new Map();
+  let step = 0;
+  s.walked = true;
+  await walk(link.id, async () => {
+    if (state[link.id] !== s) return true;
+    if (s.quit) { s.walked = false; return true; } // nhường khi bạn cần dùng tài khoản này, lát nữa quét lại
+    const { rows } = await inPage(link.id, `scan(${JSON.stringify(link.platform)})`);
+    // Nhãn "1 ngày" đọc ở bước sau phải cũ hơn nhãn "1 ngày" ở bước trước.
+    const late = Date.now() - begin + ++step * 500;
+    const got = merge(link, rows.map((r) => (r.ts === null ? r : { ...r, ts: r.ts - late })), found).map((r) => ({ ...r, person: personOf(r) }));
+    // Để riêng trong people: trộn vào seen thì mất thông báo tin mới.
+    got.filter((r) => !seen.has(r.id)).forEach((r) => people.set(r.id, r));
+    mergeKeep(s.known, got.filter((r) => !s.known.has(r.id)));
+    push(true);
+    const timed = got.filter((r) => r.ts && !r.idle); // vài bước đầu có thể toàn mục ghim cũ
+    return step > 3 && timed.length > 0 && timed.every((r) => r.ts < Date.now() - RECENT);
+  }).catch((e) => console.error('gather', link.platform, e.message));
+  if (state[link.id] !== s || !s.walked) return;
+  // Chỉ ghi số đếm, để biết nền tảng nào quét thiếu.
+  const all = [...found.values()], file = path.join(app.getPath('userData'), 'debug', 'quet.json');
+  let log = {};
+  try { log = JSON.parse(fs.readFileSync(file, 'utf8')); } catch {}
+  log[link.id] = { at: new Date().toISOString(), steps: step, seconds: Math.round((Date.now() - begin) / 1000), rows: all.length, noTime: all.filter((r) => !r.time).length, old: all.filter((r) => r.ts && r.ts < Date.now() - RECENT).length };
+  try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(log, null, 1)); } catch (e) { console.error('log', e.message); }
 }
 
 // Trả về '' khi đã gửi, hoặc lý do không gửi. Chỉ nhấn gửi khi tên ở đầu khung chat đúng người và ô nhập chỉ có đúng câu này.
@@ -529,7 +610,12 @@ async function poll(link, view) {
   if (walking.has(link.id)) return void setTimeout(poll, 1000, link, view);
   const s = state[link.id];
   try {
+    // Danh sách bị cuộn xuống (mở một người ở xa) thì tin mới ở đầu không được vẽ ra: đưa về đầu trước khi đọc.
+    if (link.platform !== 'gmail' && sending !== link.id && Date.now() - s.used > 5e3 && !(section === 'page' && active?.link === link.id)
+      && await inPage(link.id, `scrollRows(${JSON.stringify(link.platform)}, true)`)) return void setTimeout(poll, 500, link, view);
     const res = await inPage(link.id, `scan(${JSON.stringify(link.platform)})`);
+    if (views[link.id] !== view) return;
+    if (s.walked && !s.quit && !sending && !walking.has(link.id) && Date.now() - (s.dug || 0) > 10e3 && Date.now() - s.used > 5e3 && !(section === 'page' && active?.link === link.id)) await dig(link, res.rows);
     if (views[link.id] !== view) return;
     if (walking.has(link.id)) return void setTimeout(poll, 1000, link, view); // vừa bắt đầu cuộn, kết quả này không phải đầu danh sách
     if (!res.rows.length && Date.now() < s.hold) return void setTimeout(poll, 700, link, view); // trang vừa được tải lại, giữ danh sách cũ
@@ -560,6 +646,7 @@ async function poll(link, view) {
     const connected = !s.ready && rows.length > 0;
     s.ready ||= connected;
     s.rows = rows;
+    mergeKeep(s.known, rows);
     remember(rows);
     if (covered() && active.link === link.id && !isShut(active.id)) setMark(active.id, { read: seen.get(active.id)?.preview });
     contactsLib.relink(rows, [...contacts.flatMap((c) => c.accounts), ...Object.entries(marks.rows).map(([id, m]) => ({ id, name: m.name })), ...schedule.filter((x) => x.status === 'wait').map((x) => ({ id: x.to, name: x.name }))], seen, moved);
@@ -569,6 +656,7 @@ async function poll(link, view) {
     console.error(link.platform, e.message); // trang đang tải lại; lượt sau quét tiếp
   }
   push(true);
+  if (s.ready && !s.walked && !sending && !walking.size && !harvest && active?.link !== link.id && link.platform !== 'gmail') gather(link);
   setTimeout(poll, 3000, link, view);
 }
 
@@ -587,7 +675,7 @@ function openLink(link) {
   const ses = session.fromPartition('persist:' + id);
   ses.setPermissionRequestHandler((_wc, perm, cb) => cb(['clipboard-sanitized-write', 'fullscreen', 'persistent-storage'].includes(perm)));
   const view = views[id] = new WebContentsView({ webPreferences: { session: ses, backgroundThrottling: false } });
-  state[id] = { rows: [], right: 0, top: 0, misses: 0, ready: false, user: '', me: '', loading: 'page' };
+  state[id] = { rows: [], known: new Map(), used: 0, right: 0, top: 0, misses: 0, ready: false, user: '', me: '', loading: 'page' };
   const wc = view.webContents;
   // Bỏ tên app khỏi User-Agent: tên có dấu làm Meta trả lỗi 4xx.
   wc.setUserAgent(wc.getUserAgent().replace(/(Gecko\) ).*?(Chrome\/\S+).*?( Safari)/, '$1$2$3'));

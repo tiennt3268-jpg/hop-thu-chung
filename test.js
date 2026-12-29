@@ -39,6 +39,11 @@ async function run() {
   const [m] = merge({ id: 'zalo', platform: 'zalo' }, [{ ...base, unread: true, ts: now }], seen, now);
   assert.ok(m.fresh && m.ts === now);
   assert.ok(!merge({ id: 'zalo', platform: 'zalo' }, [{ ...base, unread: true, ts: now }], seen, now)[0].fresh);
+  // Dòng trôi khỏi khung vẫn được nhớ; cùng người đổi mã thì không hiện hai lần; hai người trùng tên khác tin thì giữ cả hai.
+  const K = (id, name, preview) => ({ id, name, preview }), stock = new Map();
+  merge.keep(stock, [K('z:Lan|', 'Lan', 'a'), K('z:An|1', 'An', 'b'), K('z:Hà|1', 'Hà', 'c'), K('f:/t/1', 'Hoa', 'd')]);
+  merge.keep(stock, [K('z:Lan|9', 'Lan', 'mới'), K('z:An|2', 'An', 'khác'), K('z:Hà|2', 'Hà', 'c'), K('f:/t/2', 'Hoa', 'd')]);
+  assert.deepEqual([...stock.keys()], ['z:An|1', 'f:/t/1', 'z:Lan|9', 'z:An|2', 'z:Hà|2', 'f:/t/2']);
 
   const acc = account.change({}, { name: ' Lan ', password: 'Bimat#12', pin: '2468' });
   assert.ok(acc.name === 'Lan' && account.check(acc.pass, 'Bimat#12') && !account.check(acc.pass, 'Bimat#13') && account.check(acc.pin, '2468') && !account.check(acc.pin, ''));
